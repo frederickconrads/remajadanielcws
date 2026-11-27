@@ -1,9 +1,9 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, FileText, Link2, Play, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, FileText, Link2, Play, Plus } from 'lucide-react'
 import type { PPT, Vid } from '@/lib/data'
-import { useAuth, useCommunity, useSettings } from '@/lib/store'
-import { Field, GlassButton, Modal, PageTitle, Pills, inputCls } from '../ui-kit'
+import { useAuth, useCommunity, useSay, useSettings } from '@/lib/store'
+import { Field, GlassButton, GlassLink, Modal, PageTitle, Pills, inputCls } from '../ui-kit'
 
 const ytId = (s: string) => s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/)?.[1] ?? (/^[\w-]{11}$/.test(s.trim()) ? s.trim() : null)
 
@@ -41,12 +41,15 @@ function SlideModal({ ppt, onClose }: { ppt: PPT | null; onClose: () => void }) 
   }, [ppt?.id])
   if (!ppt) return null
   const n = ppt.slides.length
+  const driveUrl = ppt.slides.find((x) => /^https?:\/\//i.test(x.trim()))
   return (
     <Modal open onClose={() => { setI(0); onClose() }} title={ppt.title} wide>
       <div className="overflow-hidden rounded-2xl border border-line">
         <div className="flex items-center gap-2 bg-canvas px-4 py-2 text-xs text-muted"><FileText className="size-4 text-cobalt" />Google Drive · {ppt.title}.pptx<span className="ml-auto">{i + 1} / {n}</span></div>
         <div key={i} className="rise grid aspect-video place-items-center bg-cobalt p-8 text-center text-white">
-          <p className="font-heading text-2xl font-extrabold text-balance sm:text-4xl">{ppt.slides[i]}</p>
+          {/^https?:\/\//i.test(ppt.slides[i].trim())
+            ? <p className="font-heading text-xl font-extrabold">{t('drive_link')}</p>
+            : <p className="font-heading text-2xl font-extrabold text-balance sm:text-4xl">{ppt.slides[i]}</p>}
         </div>
       </div>
       <div className="mt-4 flex items-center justify-between">
@@ -54,6 +57,11 @@ function SlideModal({ ppt, onClose }: { ppt: PPT | null; onClose: () => void }) 
         <div className="flex gap-1.5">{ppt.slides.map((_, k) => <button key={k} aria-label={`Slide ${k + 1}`} onClick={() => setI(k)} className={`size-2.5 rounded-full ${k === i ? 'bg-cobalt' : 'bg-line'}`} />)}</div>
         <GlassButton size="sm" tint="cobalt" disabled={i === n - 1} onClick={() => setI(i + 1)}>{t('next')}<ChevronRight className="size-4" /></GlassButton>
       </div>
+      {driveUrl && (
+        <GlassLink href={driveUrl} target="_blank" rel="noopener noreferrer" size="sm" tint="mint" variant="soft" className="mt-4 w-full">
+          <ExternalLink className="size-4" />{t('open_drive')}
+        </GlassLink>
+      )}
     </Modal>
   )
 }
@@ -62,6 +70,7 @@ export function MediaPage() {
   const { t } = useSettings()
   const { canEditMedia } = useAuth()
   const { ppts, podcasts, testimonies, addMedia } = useCommunity()
+  const say = useSay()
   const [tab, setTab] = useState<'ppt' | 'pod' | 'vid'>('ppt')
   const [open, setOpen] = useState<PPT | null>(null)
   const [add, setAdd] = useState(false)
@@ -70,6 +79,7 @@ export function MediaPage() {
   const [url, setUrl] = useState('')
   const submit = async () => {
     if (!title.trim()) return
+    if (kind !== 'ppt' && !ytId(url)) { say(t('bad_link')); return }
     if (await addMedia({ kind, title: title.trim(), url: url.trim() })) {
       setTitle(''); setUrl(''); setAdd(false); setTab(kind)
     }
@@ -80,6 +90,7 @@ export function MediaPage() {
       <div className="mb-5"><Pills value={tab} onChange={setTab} tint="cobalt" items={[{ k: 'ppt', label: t('tab_ppt') }, { k: 'pod', label: t('tab_pod') }, { k: 'vid', label: t('tab_vid') }]} /></div>
       {tab === 'ppt' && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {ppts.length === 0 && <p className="text-muted">{t('no_results')}</p>}
           {ppts.map((p) => (
             <button key={p.id} onClick={() => setOpen(p)} className="overflow-hidden rounded-3xl border border-line bg-surface text-left transition hover:-translate-y-0.5 hover:border-cobalt">
               <div className="grid aspect-video place-items-center bg-cobalt p-4 text-center font-heading text-lg font-extrabold text-white text-balance">{p.slides[0]}</div>

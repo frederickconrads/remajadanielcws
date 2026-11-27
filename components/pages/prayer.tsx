@@ -2,16 +2,18 @@
 import { useState } from 'react'
 import { CheckCircle2, Flag, HandHeart, MessageCircle, PenLine, Plus, ShieldAlert, Trash2 } from 'lucide-react'
 import { PRAYER_CATS, type Prayer } from '@/lib/data'
+import { timeAgo } from '@/lib/format'
 import { useAuth, useCommunity, useSettings } from '@/lib/store'
-import { Avatar, Card, Field, GlassButton, Modal, PageTitle, Pills, RoleBadge, inputCls } from '../ui-kit'
+import { Avatar, Card, ConfirmDialog, Field, GlassButton, Modal, PageTitle, Pills, RoleBadge, inputCls } from '../ui-kit'
 
 function PrayerCard({ p }: { p: Prayer }) {
-  const { t } = useSettings()
+  const { t, lang } = useSettings()
   const { meId, members, roleOf, isStaff, name, avatar } = useAuth()
   const { togglePray, addPrayerComment, addPrayerUpdate, reportPrayer, deletePrayer } = useCommunity()
   const [open, setOpen] = useState(false)
   const [comment, setComment] = useState('')
   const [upd, setUpd] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState<'delete' | 'report' | null>(null)
   const m = members.find((x) => x.id === p.authorId)
   const mine = Boolean(meId && p.authorId === meId)
   const authorName = p.anon ? t('anon_name') : mine ? name : m?.name ?? t('anon_name')
@@ -31,7 +33,7 @@ function PrayerCard({ p }: { p: Prayer }) {
               {authorName}
               {p.anon ? <span className="rounded-full bg-stone-500/15 px-2.5 py-0.5 text-xs font-semibold">{t('anon_name')}</span> : <RoleBadge role={roleOf(p.authorId)} />}
             </p>
-            <p className="text-xs text-muted">{p.time} · {t('cat_' + p.cat)}</p>
+            <p className="text-xs text-muted"><time dateTime={p.createdAt} title={new Date(p.createdAt).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US')}>{timeAgo(p.createdAt, lang, t('just_now'))}</time> · {t('cat_' + p.cat)}</p>
           </div>
         </div>
         {p.answered && <span className="flex items-center gap-1 rounded-full bg-mint/20 px-2.5 py-1 text-xs font-semibold"><CheckCircle2 className="size-3.5 text-mint" />{t('answered')}</span>}
@@ -59,14 +61,14 @@ function PrayerCard({ p }: { p: Prayer }) {
             <CheckCircle2 className="size-4" />{t('mark_answered')}
           </GlassButton>
         )}
-        {!mine && (
-          <GlassButton size="sm" tint="stone" variant="soft" onClick={() => void reportPrayer(p.id)} aria-label={t('report')}>
+        {!mine && meId && (
+          <GlassButton size="sm" tint="stone" variant="soft" onClick={() => setConfirm('report')}>
             <Flag className="size-3.5" />{t('report')}
           </GlassButton>
         )}
         {(isStaff || mine) && (
-          <GlassButton size="sm" tint="rose" variant="soft" className="ml-auto" onClick={() => void deletePrayer(p.id)}>
-            <ShieldAlert className="size-4" /><Trash2 className="size-4" />{t('moderate')}
+          <GlassButton size="sm" tint="rose" variant="soft" className="ml-auto" onClick={() => setConfirm('delete')}>
+            {mine ? <Trash2 className="size-4" /> : <ShieldAlert className="size-4" />}{mine ? t('delete') : t('moderate')}
           </GlassButton>
         )}
       </div>
@@ -78,11 +80,22 @@ function PrayerCard({ p }: { p: Prayer }) {
             <p key={i} className="text-sm"><b>{c.author}</b> <span className="text-muted">{c.text}</span></p>
           ))}
           <div className="flex gap-2">
-            <input value={comment} onChange={(e) => setComment(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void addComment()} placeholder={t('write_comment')} aria-label={t('write_comment')} className={inputCls} />
+            <input maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void addComment()} placeholder={t('write_comment')} aria-label={t('write_comment')} className={inputCls} />
             <GlassButton tint="cobalt" onClick={() => void addComment()}>{t('send')}</GlassButton>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={confirm === 'report' ? t('report_confirm_title') : t('delete_confirm_title')}
+        message={confirm === 'report' ? t('report_confirm_desc') : t('delete_confirm_desc')}
+        confirmLabel={confirm === 'report' ? t('report') : t('delete')}
+        cancelLabel={t('cancel')}
+        tint={confirm === 'report' ? 'tangerine' : 'rose'}
+        onConfirm={() => (confirm === 'report' ? reportPrayer(p.id) : deletePrayer(p.id))}
+      />
 
       <Modal open={upd !== null} onClose={() => setUpd(null)} title={t('add_update')}>
         <Field label={t('update')}><textarea rows={4} value={upd ?? ''} onChange={(e) => setUpd(e.target.value)} className={inputCls} /></Field>
@@ -121,7 +134,7 @@ export function PrayerPage() {
         {list.length === 0 && <Card className="md:col-span-2"><p className="text-center text-muted">{t('empty_prayers')}</p></Card>}
       </div>
       <Modal open={form} onClose={() => setForm(false)} title={t('write_prayer')}>
-        <Field label={t('prayer_request')}><textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} placeholder={t('prayer_ph')} /></Field>
+        <Field label={t('prayer_request')}><textarea rows={5} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} placeholder={t('prayer_ph')} /></Field>
         <Field label={t('category')}>
           <select value={fcat} onChange={(e) => setFcat(e.target.value as Prayer['cat'])} className={inputCls}>
             {PRAYER_CATS.map((c) => <option key={c} value={c}>{t('cat_' + c)}</option>)}

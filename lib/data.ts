@@ -37,16 +37,19 @@ export const DEVOTIONALS = [
 
 export type Prayer = {
   id: number; authorId: string; anon: boolean; cat: 'school' | 'family' | 'health' | 'personal'
-  text: string; time: string; prays: number; prayed: boolean; answered: boolean
+  /** ISO timestamp; format on the client with timeAgo() from lib/format.ts */
+  text: string; createdAt: string; prays: number; prayed: boolean; answered: boolean
   comments: { author: string; text: string }[]; updates: { at: string; text: string }[]
 }
-export const PRAYERS: Prayer[] = [
-  { id: 1, authorId: 'me', anon: false, cat: 'school', text: 'Mohon doakan ujian akhir semester saya minggu depan. Saya mau belajar dengan tenang dan tidak panik saat mengerjakan soal.', time: '2 jam lalu', prays: 14, prayed: false, answered: false, comments: [{ author: 'Maria', text: 'Semangat Erick! Aku doakan ya.' }], updates: [] },
-  { id: 2, authorId: 'm2', anon: false, cat: 'family', text: 'Ayah saya sedang dirawat di rumah sakit. Mohon doa untuk kesembuhan dan kekuatan buat ibu.', time: '5 jam lalu', prays: 31, prayed: false, answered: false, comments: [{ author: 'Kak Debora', text: 'Kami doakan keluargamu, Dave. Tuhan menyertai.' }], updates: [] },
-  { id: 3, authorId: 'x', anon: true, cat: 'personal', text: 'Aku sedang bergumul merasa tidak cukup baik dibanding teman-temanku. Doakan supaya aku bisa melihat diriku seperti Tuhan melihatku.', time: 'Kemarin', prays: 47, prayed: false, answered: false, comments: [], updates: [] },
-  { id: 4, authorId: 'm5', anon: false, cat: 'health', text: 'Saya baru sembuh dari tifus tapi masih lemas. Doakan pemulihan penuh supaya bisa kembali ikut ibadah.', time: 'Kemarin', prays: 19, prayed: false, answered: false, comments: [], updates: [{ at: '24 Nov 2026, 19.10', text: 'Hari ini sudah bisa jalan-jalan sore. Puji Tuhan!' }] },
-  { id: 5, authorId: 'm7', anon: false, cat: 'family', text: 'Doakan keluarga kami supaya damai dan saling mengampuni setelah pertengkaran minggu lalu.', time: '2 hari lalu', prays: 26, prayed: false, answered: false, comments: [], updates: [] },
-  { id: 6, authorId: 'm3', anon: false, cat: 'school', text: 'Aku mendaftar beasiswa kuliah. Doakan supaya Tuhan buka jalan sesuai kehendak-Nya.', time: '3 hari lalu', prays: 38, prayed: false, answered: true, comments: [{ author: 'Erick', text: 'Selamat! Tuhan baik.' }], updates: [{ at: '22 Nov 2026, 08.00', text: 'Pengumuman keluar: aku lolos! Terima kasih doanya.' }] },
+/** Seed data only (used by lib/server/db.ts). `hoursAgo` becomes created_at at seed time. */
+export type PrayerSeed = Omit<Prayer, 'createdAt' | 'prayed'> & { hoursAgo: number }
+export const PRAYERS: PrayerSeed[] = [
+  { id: 1, authorId: 'me', anon: false, cat: 'school', text: 'Mohon doakan ujian akhir semester saya minggu depan. Saya mau belajar dengan tenang dan tidak panik saat mengerjakan soal.', hoursAgo: 2, prays: 14, answered: false, comments: [{ author: 'Maria', text: 'Semangat Erick! Aku doakan ya.' }], updates: [] },
+  { id: 2, authorId: 'm2', anon: false, cat: 'family', text: 'Ayah saya sedang dirawat di rumah sakit. Mohon doa untuk kesembuhan dan kekuatan buat ibu.', hoursAgo: 5, prays: 31, answered: false, comments: [{ author: 'Kak Debora', text: 'Kami doakan keluargamu, Dave. Tuhan menyertai.' }], updates: [] },
+  { id: 3, authorId: 'x', anon: true, cat: 'personal', text: 'Aku sedang bergumul merasa tidak cukup baik dibanding teman-temanku. Doakan supaya aku bisa melihat diriku seperti Tuhan melihatku.', hoursAgo: 26, prays: 47, answered: false, comments: [], updates: [] },
+  { id: 4, authorId: 'm5', anon: false, cat: 'health', text: 'Saya baru sembuh dari tifus tapi masih lemas. Doakan pemulihan penuh supaya bisa kembali ikut ibadah.', hoursAgo: 26, prays: 19, answered: false, comments: [], updates: [{ at: '24 Nov 2026, 19.10', text: 'Hari ini sudah bisa jalan-jalan sore. Puji Tuhan!' }] },
+  { id: 5, authorId: 'm7', anon: false, cat: 'family', text: 'Doakan keluarga kami supaya damai dan saling mengampuni setelah pertengkaran minggu lalu.', hoursAgo: 50, prays: 26, answered: false, comments: [], updates: [] },
+  { id: 6, authorId: 'm3', anon: false, cat: 'school', text: 'Aku mendaftar beasiswa kuliah. Doakan supaya Tuhan buka jalan sesuai kehendak-Nya.', hoursAgo: 74, prays: 38, answered: true, comments: [{ author: 'Erick', text: 'Selamat! Tuhan baik.' }], updates: [{ at: '22 Nov 2026, 08.00', text: 'Pengumuman keluar: aku lolos! Terima kasih doanya.' }] },
 ]
 
 export const PRAYER_CATS = ['school', 'family', 'health', 'personal'] as const

@@ -4,12 +4,12 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   BookOpen, CalendarDays, ChevronDown, Gamepad2, HandHeart, Home, Info, LayoutDashboard,
-  LogIn, MoreHorizontal, Moon, Music, QrCode, Sun, UserRound, Video,
+  LogIn, MoreHorizontal, Moon, Music, QrCode, RefreshCw, Sun, UserRound, Video, WifiOff,
 } from 'lucide-react'
 import { ROLES } from '@/lib/data'
 import { isRouteActive, PAGE_PATHS, type Page } from '@/lib/routes'
 import { StoreProvider, useAuth, useSettings, useToast } from '@/lib/store'
-import { Avatar, Field, GlassButton, GlassNavLink, Modal, Pills, RoleBadge, inputCls } from './ui-kit'
+import { Avatar, Card, Field, GlassButton, GlassNavLink, Modal, Pills, RoleBadge, inputCls } from './ui-kit'
 
 const NAV: { p: Page; k: string; Icon: typeof Home }[] = [
   { p: 'home', k: 'nav_home', Icon: Home },
@@ -35,7 +35,7 @@ function Logo() {
 
 export function Header() {
   const { lang, setLang, dark, setDark, t } = useSettings()
-  const { role, setRole, avatar, demoMode, setLoginOpen } = useAuth()
+  const { role, setRole, avatar, demoMode, setLoginOpen, ready } = useAuth()
   const [roleOpen, setRoleOpen] = useState(false)
 
   useEffect(() => {
@@ -50,7 +50,12 @@ export function Header() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
         <Link href={PAGE_PATHS.home} aria-label="Remda Home"><Logo /></Link>
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {demoMode ? (
+          {ready && role === 'guest' && (
+            <GlassButton size="sm" variant="solid" tint="tangerine" className="max-sm:!px-3" onClick={() => setLoginOpen(true)} aria-label={t('sign_in')}>
+              <LogIn className="size-4" /><span className="max-sm:hidden">{t('sign_in')}</span>
+            </GlassButton>
+          )}
+          {demoMode && ready ? (
             <div className="relative">
               <GlassButton size="sm" variant="soft" tint="cobalt" onClick={() => setRoleOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={roleOpen} aria-label={t('demo_role')}>
                 <RoleBadge role={role} />
@@ -75,14 +80,10 @@ export function Header() {
                 </>
               )}
             </div>
-          ) : role === 'guest' ? (
-            <GlassButton size="sm" variant="solid" tint="tangerine" onClick={() => setLoginOpen(true)}>
-              <LogIn className="size-4" />{t('sign_in')}
-            </GlassButton>
-          ) : (
-            <RoleBadge role={role} />
-          )}
-          <GlassButton size="sm" variant="soft" tint="amber" onClick={() => setLang(lang === 'id' ? 'en' : 'id')} aria-label="Language">
+          ) : role !== 'guest' ? (
+            <span className="max-sm:hidden"><RoleBadge role={role} /></span>
+          ) : null}
+          <GlassButton size="sm" variant="soft" tint="amber" className="max-sm:!px-3" onClick={() => setLang(lang === 'id' ? 'en' : 'id')} aria-label={lang === 'id' ? 'Switch to English' : 'Ganti ke Bahasa Indonesia'}>
             <span className={lang === 'id' ? 'font-extrabold' : 'opacity-50'}>ID</span>/<span className={lang === 'en' ? 'font-extrabold' : 'opacity-50'}>EN</span>
           </GlassButton>
           <GlassButton size="sm" variant="soft" tint="stone" className="!px-3" onClick={() => setDark(!dark)} aria-label={dark ? 'Light mode' : 'Dark mode'}>
@@ -237,13 +238,48 @@ export function Toast() {
   )
 }
 
+function PageSkeleton() {
+  return (
+    <div className="animate-pulse" aria-busy="true" aria-live="polite">
+      <span className="sr-only">Loading…</span>
+      <div className="mb-3 h-9 w-2/3 max-w-md rounded-2xl bg-line/70" />
+      <div className="mb-8 h-4 w-1/2 max-w-sm rounded-full bg-line/50" />
+      <div className="grid gap-5 md:grid-cols-12">
+        <div className="h-56 rounded-3xl bg-line/40 md:col-span-7" />
+        <div className="h-56 rounded-3xl bg-line/40 md:col-span-5" />
+        <div className="h-24 rounded-3xl bg-line/30 md:col-span-12" />
+      </div>
+    </div>
+  )
+}
+
+function LoadError() {
+  const { t } = useSettings()
+  const { reload } = useAuth()
+  return (
+    <Card className="mx-auto max-w-md text-center">
+      <WifiOff className="mx-auto size-10 text-muted" />
+      <h1 className="mt-3 text-2xl">{t('load_error')}</h1>
+      <p className="mb-5 mt-2 text-muted">{t('load_error_desc')}</p>
+      <GlassButton tint="tangerine" onClick={() => void reload()}><RefreshCw className="size-4" />{t('retry')}</GlassButton>
+    </Card>
+  )
+}
+
+function Main({ children }: { children: ReactNode }) {
+  const { ready, loadError } = useAuth()
+  return (
+    <main className="mx-auto max-w-6xl px-4 pb-32 pt-6 md:pb-16 md:pt-8">
+      {!ready ? <PageSkeleton /> : loadError ? <LoadError /> : children}
+    </main>
+  )
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <StoreProvider>
       <Header />
-      <main className="mx-auto max-w-6xl px-4 pb-32 pt-6 md:pb-16 md:pt-8">
-        {children}
-      </main>
+      <Main>{children}</Main>
       <Dock />
       <LoginModal />
       <Toast />

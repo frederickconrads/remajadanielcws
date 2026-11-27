@@ -11,6 +11,7 @@ export async function POST(req: NextRequest) {
   const toId = body.toId?.trim() ?? ''
   const text = body.text?.trim() ?? ''
   if (!toId || !text || text.length > 500) return jsonErr('Data pesan tidak valid', 400)
+  if (toId === auth.member.id) return jsonErr('Tidak bisa mengirim ke diri sendiri', 400)
 
   const db = getDb()
   const target = db.prepare('SELECT id FROM members WHERE id = ?').get(toId)

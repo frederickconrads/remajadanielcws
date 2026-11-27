@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server'
+import { formatDateTimeWIB } from '@/lib/format'
 import { getDb } from '@/lib/server/db'
 import { jsonErr, jsonOk, requireAuth } from '@/lib/server/http'
 import { getBootstrapPayload } from '@/lib/server/queries'
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!row) return jsonErr('Doa tidak ditemukan', 404)
   if (row.author_id !== auth.member.id) return jsonErr('Forbidden', 403)
 
-  const at = new Date().toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const at = formatDateTimeWIB()
   db.prepare('INSERT INTO prayer_updates (prayer_id, at_label, text) VALUES (?, ?, ?)').run(prayerId, at, text)
   if (body.answered) {
     db.prepare('UPDATE prayers SET answered = 1 WHERE id = ?').run(prayerId)

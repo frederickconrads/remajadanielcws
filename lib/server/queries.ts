@@ -54,16 +54,16 @@ export function getBootstrapPayload(me: MemberRow | null) {
   }))
 
   const prayerRows = db
-    .prepare('SELECT id, author_id, anon, cat, text, time_label, base_prays, answered FROM prayers ORDER BY id DESC')
+    .prepare('SELECT id, author_id, anon, cat, text, base_prays, answered, created_at FROM prayers ORDER BY created_at DESC, id DESC')
     .all() as {
     id: number
     author_id: string
     anon: number
     cat: Prayer['cat']
     text: string
-    time_label: string
     base_prays: number
     answered: number
+    created_at: string
   }[]
 
   const praysCounts = db
@@ -109,7 +109,7 @@ export function getBootstrapPayload(me: MemberRow | null) {
       anon: Boolean(p.anon),
       cat: p.cat,
       text: p.text,
-      time: p.time_label,
+      createdAt: p.created_at,
       prays: p.base_prays + (prayCountMap.get(p.id) ?? 0),
       prayed: myPraysSet.has(p.id),
       answered: Boolean(p.answered),

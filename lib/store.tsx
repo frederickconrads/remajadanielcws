@@ -1,7 +1,7 @@
 'use client'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  DEVOTIONALS, EVENTS, MAILS, MEMBERS, PODCASTS, PPTS, PRAYERS, SONGS, TESTIMONIES, VERSES,
+  DEVOTIONALS, VERSES,
   type EventT, type Mail, type Member, type PPT, type Prayer, type Role, type Song, type Vid,
 } from './data'
 import { D } from './i18n'
@@ -79,20 +79,23 @@ export const useSay = () => useContext(ToastSayCtx)
 function useSettingsValue() {
   const [lang, setLang] = useState<'id' | 'en'>('id')
   const [dark, setDark] = useState(false)
-  const hydrated = useRef(false)
+  // State (not a ref) so the sync effect below only runs once saved prefs are applied;
+  // otherwise it would briefly strip the `dark` class set by the pre-paint script in layout.tsx.
+  const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
     const d = readStorage()
     if (d.lang === 'id' || d.lang === 'en') setLang(d.lang)
     if (typeof d.dark === 'boolean') setDark(d.dark)
-    hydrated.current = true
+    setHydrated(true)
   }, [])
 
   useEffect(() => {
+    if (!hydrated) return
     document.documentElement.classList.toggle('dark', dark)
     document.documentElement.lang = lang
-    if (hydrated.current) patchStorage({ lang, dark })
-  }, [dark, lang])
+    patchStorage({ lang, dark })
+  }, [dark, lang, hydrated])
 
   const t = useCallback((k: string) => D[lang][k] ?? D.id[k] ?? k, [lang])
 
@@ -111,29 +114,32 @@ function useBackendStore() {
   const { lang, t } = useSettings()
   const say = useSay()
 
+  // Initial state is intentionally empty/guest: real data always comes from /api/bootstrap.
+  // (Seeding the client with demo data caused a flash of a fake identity before bootstrap.)
   const [ready, setReady] = useState(false)
-  const [demoMode, setDemoMode] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [demoMode, setDemoMode] = useState(false)
   const [loginOpen, setLoginOpen] = useState(false)
 
-  const [meId, setMeId] = useState<string | null>('me')
-  const [role, setRoleState] = useState<Role>('newcomer')
-  const [name, setName] = useState('Erick')
-  const [bio, setBio] = useState('Remaja Daniel sejak 2025. Suka gitar dan kopi susu.')
+  const [meId, setMeId] = useState<string | null>(null)
+  const [role, setRoleState] = useState<Role>('guest')
+  const [name, setName] = useState('')
+  const [bio, setBio] = useState('')
   const [avatar, setAvatar] = useState(0)
-  const [streak, setStreak] = useState(3)
+  const [streak, setStreak] = useState(0)
   const [checkedIn, setCheckedIn] = useState(false)
 
-  const [members, setMembers] = useState<Member[]>(MEMBERS)
-  const [prayers, setPrayers] = useState<Prayer[]>(PRAYERS)
-  const [songs, setSongs] = useState<Song[]>(SONGS)
-  const [ppts, setPpts] = useState<PPT[]>(PPTS)
-  const [podcasts, setPodcasts] = useState<Vid[]>(PODCASTS)
-  const [testimonies, setTestimonies] = useState<Vid[]>(TESTIMONIES)
-  const [events, setEvents] = useState<EventT[]>(EVENTS)
+  const [members, setMembers] = useState<Member[]>([])
+  const [prayers, setPrayers] = useState<Prayer[]>([])
+  const [songs, setSongs] = useState<Song[]>([])
+  const [ppts, setPpts] = useState<PPT[]>([])
+  const [podcasts, setPodcasts] = useState<Vid[]>([])
+  const [testimonies, setTestimonies] = useState<Vid[]>([])
+  const [events, setEvents] = useState<EventT[]>([])
   const [rsvp, setRsvp] = useState<number[]>([])
-  const [mails, setMails] = useState<Mail[]>(MAILS)
+  const [mails, setMails] = useState<Mail[]>([])
   const [sent, setSent] = useState<{ to: string; text: string }[]>([])
-  const [bookmarks, setBookmarks] = useState<number[]>([2])
+  const [bookmarks, setBookmarks] = useState<number[]>([])
   const [points, setPoints] = useState({ trivia: 0, scramble: 0, guess: 0 })
   const [activeSession, setActiveSession] = useState<ActiveSessionInfo | null>(null)
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null)
@@ -175,19 +181,23 @@ function useBackendStore() {
     setPoints(b.points)
     setActiveSession(b.activeSession)
     setAdminOverview(b.adminOverview)
+    setLoadError(false)
     setReady(true)
   }, [])
+
+  const reload = useCallback(() => {
+    return apiJson<BootstrapData>('/api/bootstrap', { cache: 'no-store' })
+      .then(applyBootstrap)
+      .catch(() => { setLoadError(true); setReady(true) })
+  }, [applyBootstrap])
 
   useEffect(() => {
     const d = readStorage()
     if (typeof d.versesSeen === 'number') setVersesSeen(d.versesSeen)
     if (Array.isArray(d.devosRead)) setDevosRead(d.devosRead)
     readingHydrated.current = true
-
-    apiJson<BootstrapData>('/api/bootstrap')
-      .then(applyBootstrap)
-      .catch(() => setReady(true))
-  }, [applyBootstrap])
+    void reload()
+  }, [reload])
 
   useEffect(() => {
     if (!readingHydrated.current) return
@@ -431,13 +441,13 @@ function useBackendStore() {
   }), [devosRead.length, prayedCount, streak, versesSeen])
 
   const auth = useMemo(() => ({
-    ready, demoMode, meId, role, setRole, loginOpen, setLoginOpen, loginAs,
+    ready, loadError, reload, demoMode, meId, role, setRole, loginOpen, setLoginOpen, loginAs,
     loginWithPassword, registerAccount, logout, requireLogin,
     name, bio, avatar, updateProfile, members, roleOf, setMemberRole,
     streak, checkedIn, checkIn, gamesUnlocked, isStaff, canEditMedia,
     activeSession, rotateAttendanceSession, adminOverview,
   }), [
-    ready, demoMode, meId, role, setRole, loginOpen, loginAs,
+    ready, loadError, reload, demoMode, meId, role, setRole, loginOpen, loginAs,
     loginWithPassword, registerAccount, logout, requireLogin,
     name, bio, avatar, updateProfile, members, roleOf, setMemberRole,
     streak, checkedIn, checkIn, gamesUnlocked, isStaff, canEditMedia,

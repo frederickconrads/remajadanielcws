@@ -19,9 +19,16 @@ export const viewport: Viewport = {
   ],
 }
 
+// Applies saved theme/language before first paint to avoid a light→dark flash.
+// Must stay in sync with STORAGE_KEY in lib/persistence.ts.
+const PREFS_SCRIPT = `try{var d=JSON.parse(localStorage.getItem('remda_demo_state_v1')||'{}');if(d.dark===true)document.documentElement.classList.add('dark');if(d.lang==='en')document.documentElement.lang='en'}catch(e){}`
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="id" className={`${head.variable} ${body.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PREFS_SCRIPT }} />
+      </head>
       <body className="antialiased">
         <AppShell>{children}</AppShell>
       </body>

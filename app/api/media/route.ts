@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server'
+import { formatDateWIB } from '@/lib/format'
 import { getDb } from '@/lib/server/db'
 import { jsonErr, jsonOk, requireMediaEditor } from '@/lib/server/http'
 import { getBootstrapPayload } from '@/lib/server/queries'
@@ -19,7 +20,8 @@ export async function POST(req: NextRequest) {
 
   const db = getDb()
   if (kind === 'ppt') {
-    const dateLabel = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+    if (url && !/^https:\/\/\S+$/i.test(url)) return jsonErr('Link harus diawali https://', 400)
+    const dateLabel = formatDateWIB()
     const slides = JSON.stringify([title, url || 'Link Google Drive', 'Terima kasih'])
     db.prepare('INSERT INTO media_items (kind, title, by_name, date_label, yt, slides_json) VALUES (?, ?, ?, ?, ?, ?)').run(
       'ppt',

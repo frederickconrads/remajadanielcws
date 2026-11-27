@@ -15,6 +15,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const body = (await req.json().catch(() => ({}))) as { role?: Role }
   const role = body.role
   if (!role || !ASSIGNABLE_ROLES.includes(role)) return jsonErr('Peran tidak valid', 400)
+  if (id === auth.member.id) return jsonErr('Tidak bisa mengubah peran sendiri', 400)
 
   const db = getDb()
   const exists = db.prepare('SELECT 1 FROM members WHERE id = ?').get(id)

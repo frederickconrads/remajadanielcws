@@ -41,6 +41,7 @@ export function ProfilePage() {
     { k: 'explorer', Icon: Compass, on: earned.explorer },
   ]
   const unread = mails.filter((m) => !m.opened).length
+  const savedVerses = bookmarks.filter((i) => VERSES[i] !== undefined)
   const mine = prayers.filter((p) => p.authorId === meId)
   const recipients = members.filter((m) => m.id !== meId)
   const effectiveTo = recipients.some((m) => m.id === to) ? to : recipients[0]?.id ?? ''
@@ -55,12 +56,12 @@ export function ProfilePage() {
           <div className="flex items-center gap-4">
             <button onClick={() => setPick(true)} aria-label={t('choose_avatar')} className="rounded-3xl transition hover:scale-105"><Avatar i={avatar} size={88} /></button>
             <div className="min-w-0">
-              <input aria-label={t('display_name')} value={draftName} onChange={(e) => setDraftName(e.target.value)} onBlur={() => { if (draftName.trim() && draftName !== name) void updateProfile({ name: draftName.trim() }) }} className="w-full rounded-xl bg-transparent px-1 font-heading text-2xl font-extrabold outline-none focus:bg-canvas" />
+              <input aria-label={t('display_name')} value={draftName} onChange={(e) => setDraftName(e.target.value)} maxLength={60} onBlur={() => { const n = draftName.trim(); if (!n) setDraftName(name); else if (n !== name) void updateProfile({ name: n }) }} className="w-full rounded-xl bg-transparent px-1 font-heading text-2xl font-extrabold outline-none focus:bg-canvas" />
               <div className="mt-1"><RoleBadge role={role} /></div>
               <button onClick={() => setPick(true)} className="mt-1 text-sm font-medium text-tangerine underline underline-offset-2">{t('choose_avatar')}</button>
             </div>
           </div>
-          <Field label={t('bio')}><textarea rows={3} value={draftBio} onChange={(e) => setDraftBio(e.target.value)} onBlur={() => { if (draftBio !== bio) void updateProfile({ bio: draftBio }) }} className={`${inputCls} mt-3`} /></Field>
+          <Field label={t('bio')}><textarea rows={3} maxLength={300} value={draftBio} onChange={(e) => setDraftBio(e.target.value)} onBlur={() => { if (draftBio !== bio) void updateProfile({ bio: draftBio }) }} className={`${inputCls} mt-3`} /></Field>
           <h2 className="mb-3 mt-2 text-lg">{t('achievements')}</h2>
           <div className="grid grid-cols-3 gap-2">
             {badges.map(({ k, Icon, on }) => (
@@ -78,6 +79,7 @@ export function ProfilePage() {
           {tab === 'mail' ? (
             <div className="mt-4 grid gap-3">
               <GlassButton tint="cobalt" size="lg" className="justify-self-start" onClick={() => setSend(true)}><Send className="size-4" />{t('send_private')}</GlassButton>
+              {mails.length === 0 && <Card><p className="text-center text-muted">{t('empty_mail')}</p></Card>}
               {mails.map((m) => (
                 <Card key={m.id} className="rise">
                   {!m.opened ? (
@@ -111,9 +113,9 @@ export function ProfilePage() {
               </Card>
               <Card>
                 <h3 className="mb-3 flex items-center gap-2 text-lg"><BookOpen className="size-5" />{t('saved_verses')}</h3>
-                {bookmarks.length === 0 && <p className="text-muted">{t('empty_verses')}</p>}
+                {savedVerses.length === 0 && <p className="text-muted">{t('empty_verses')}</p>}
                 <ul className="space-y-3">
-                  {bookmarks.map((i) => (
+                  {savedVerses.map((i) => (
                     <li key={i} className="rounded-2xl bg-canvas p-3 text-sm">
                       <p>&ldquo;{lang === 'id' ? VERSES[i].id : VERSES[i].en}&rdquo;</p>
                       <div className="mt-2 flex items-center justify-between"><b>{VERSES[i].ref}</b>
@@ -142,7 +144,7 @@ export function ProfilePage() {
             {recipients.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </Field>
-        <Field label={t('message')}><textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} /></Field>
+        <Field label={t('message')}><textarea rows={4} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} /></Field>
         <GlassButton size="lg" tint="cobalt" className="w-full" disabled={!note.trim() || !effectiveTo} onClick={async () => { if (await sendMail(effectiveTo, note.trim())) { setNote(''); setSend(false) } }}>
           <Send className="size-4" />{t('send')}
         </GlassButton>

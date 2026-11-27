@@ -18,6 +18,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const exists = db.prepare('SELECT 1 FROM prayers WHERE id = ?').get(prayerId)
   if (!exists) return jsonErr('Doa tidak ditemukan', 404)
 
+  const already = db.prepare('SELECT 1 FROM prayer_reports WHERE prayer_id = ? AND reporter_id = ?').get(prayerId, auth.member.id)
+  if (already) return jsonErr('Kamu sudah melaporkan permohonan ini', 409)
+
   db.prepare('INSERT INTO prayer_reports (prayer_id, reporter_id, reason, created_at) VALUES (?, ?, ?, ?)').run(
     prayerId,
     auth.member.id,

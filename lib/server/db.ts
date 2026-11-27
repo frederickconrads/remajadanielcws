@@ -193,7 +193,8 @@ function seedIfEmpty(db: DatabaseSync) {
 
   for (const p of PRAYERS) {
     const authorId = p.authorId === 'x' ? 'm10' : p.authorId
-    insertPrayer.run(p.id, authorId, p.anon ? 1 : 0, p.cat, p.text, p.time, p.prays, p.answered ? 1 : 0, now)
+    const createdAt = new Date(Date.now() - p.hoursAgo * 60 * 60 * 1000).toISOString()
+    insertPrayer.run(p.id, authorId, p.anon ? 1 : 0, p.cat, p.text, '', p.prays, p.answered ? 1 : 0, createdAt)
     for (const c of p.comments) {
       const commentAuthor = MEMBERS.find((m) => m.name === c.author)?.id ?? 'm4'
       insertComment.run(p.id, commentAuthor, c.author, c.text, now)

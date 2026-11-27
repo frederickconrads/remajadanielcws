@@ -126,19 +126,30 @@ export function AttendancePage() {
             </div>
           </Card>
 
-          {isStaff && activeSession && (
+          {isStaff && !activeSession && (
             <Card className="text-center">
               <h2 className="mb-1 text-xl">{t('admin_qr')}</h2>
               <p className="mb-4 text-sm text-muted">{t('admin_qr_sub')}</p>
-              <div className="mx-auto w-fit rounded-3xl bg-white p-5"><QRCodeSVG value={activeSession.qrToken} size={240} level="M" /></div>
+              <GlassButton tint="cobalt" onClick={() => void rotateAttendanceSession()}><RefreshCw className="size-4" />{t('rotate_qr')}</GlassButton>
+            </Card>
+          )}
+          {isStaff && activeSession && (() => {
+            const expired = new Date(activeSession.expiresAt).getTime() <= Date.now()
+            return (
+            <Card className="text-center">
+              <h2 className="mb-1 text-xl">{t('admin_qr')}</h2>
+              <p className="mb-4 text-sm text-muted">{t('admin_qr_sub')}</p>
+              {expired && <p className="mx-auto mb-4 w-fit rounded-full bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400">{t('session_expired')}</p>}
+              <div className={`mx-auto w-fit rounded-3xl bg-white p-5 ${expired ? 'opacity-30 grayscale' : ''}`}><QRCodeSVG value={activeSession.qrToken} size={240} level="M" /></div>
               <p className="mt-4 text-sm text-muted">{t('service_pin')}</p>
               <p className="font-heading text-5xl font-extrabold tracking-[0.3em]">{activeSession.pin}</p>
               <p className="mt-2 text-xs text-muted">{t('session_expires')}: {new Date(activeSession.expiresAt).toLocaleString('id-ID')}</p>
-              <GlassButton size="sm" tint="cobalt" variant="soft" className="mt-4" onClick={() => void rotateAttendanceSession()}>
+              <GlassButton size="sm" tint="cobalt" variant={expired ? 'solid' : 'soft'} className="mt-4" onClick={() => void rotateAttendanceSession()}>
                 <RefreshCw className="size-4" />{t('rotate_qr')}
               </GlassButton>
             </Card>
-          )}
+            )
+          })()}
         </div>
 
         <div className="grid content-start gap-5">

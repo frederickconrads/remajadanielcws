@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from 'react'
 import Link from 'next/link'
 import { X } from 'lucide-react'
 import { AVATAR_COLORS, DISCIPLES, roleMeta, type Role } from '@/lib/data'
@@ -197,5 +197,39 @@ export function PageTitle({ title, sub, action }: { title: string; sub?: string;
       </div>
       {action}
     </div>
+  )
+}
+
+/** Confirmation dialog for destructive actions (delete, moderate, reset). */
+export function ConfirmDialog({
+  open, title, message, confirmLabel, cancelLabel, onConfirm, onClose, tint = 'rose',
+}: {
+  open: boolean
+  title: string
+  message: ReactNode
+  confirmLabel: string
+  cancelLabel: string
+  onConfirm: () => void | Promise<unknown>
+  onClose: () => void
+  tint?: Tint
+}) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <Modal open={open} onClose={() => !busy && onClose()} title={title}>
+      <div className="mb-5 text-muted">{message}</div>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <GlassButton variant="soft" tint="stone" onClick={onClose} disabled={busy}>{cancelLabel}</GlassButton>
+        <GlassButton
+          tint={tint}
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            try { await onConfirm() } finally { setBusy(false); onClose() }
+          }}
+        >
+          {confirmLabel}
+        </GlassButton>
+      </div>
+    </Modal>
   )
 }

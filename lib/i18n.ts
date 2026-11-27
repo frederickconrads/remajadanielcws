@@ -16,7 +16,7 @@ const id: Record<string, string> = {
   attend_sub: 'Check-in tiap ibadah untuk menjaga streak dan membuka fitur Game.', verification: 'Status verifikasi', not_logged: 'Belum masuk', not_verified: 'Belum terverifikasi',
   admin_qr: 'QR Absensi Ibadah', admin_qr_sub: 'Tampilkan di laptop/proyektor agar anggota memindai dari ponsel.', service_pin: 'PIN Ibadah (4 digit)', demo_pin: 'lihat di layar proyektor',
   rotate_qr: 'Buat / Rotasi QR Baru', qr_rotated: 'Sesi QR & PIN baru dibuat!', session_expires: 'Berlaku hingga',
-  promoted: 'Selamat! Kamu kini terverifikasi sebagai Remaja Daniel. Game Alkitab terbuka!', checkin_success: 'Check-in berhasil!', already_checked: 'Kamu sudah check-in minggu ini',
+  promoted: 'Selamat! Kamu kini terverifikasi sebagai Remaja Daniel. Game Alkitab terbuka!', checkin_success: 'Check-in berhasil!', already_checked: 'Kamu sudah check-in di sesi ibadah ini',
   open_camera: 'Buka Kamera Scan QR', simulate_scan: 'Simulasikan Scan QR Berhasil', cam_error: 'Kamera tidak dapat diakses. Gunakan simulasi atau PIN.',
   desktop_note: 'Scan QR dengan kamera tersedia di perangkat mobile. Di laptop, gunakan PIN ibadah atau tombol simulasi di bawah.',
   qr_invalid: 'Kode QR tidak valid', pin_wrong: 'PIN salah, coba lagi', submit: 'Kirim', reset_demo: 'Reset demo (jadi Pendatang Baru)',
@@ -36,6 +36,8 @@ const id: Record<string, string> = {
   events_sub: 'Ikuti kegiatan Remda dan lihat kenangan kita.', going: 'hadir', open_maps: 'Buka Google Maps', rsvp: 'Saya Hadir', rsvp_yes: 'Kamu hadir', gallery: 'Galeri Foto', photo: 'Foto',
   about_sub: 'Mengenal komunitas Remaja Daniel.', vision: 'Visi Remda', vision_text: 'Menjadi komunitas remaja yang berani setia seperti Daniel: mengasihi Tuhan, saling menguatkan, dan menjadi terang di sekolah, kampus, dan keluarga.', vision_verse: 'Daniel 1:8 — Daniel berketetapan untuk tidak menajiskan dirinya.', schedule: 'Jadwal Mingguan', day_sun: 'Minggu', day_wed: 'Rabu', day_fri: 'Jumat', day_sat: 'Sabtu', sched_sun: 'Ibadah Remda', sched_wed: 'Kelompok Kecil', sched_fri: 'Latihan Worship', sched_sat: 'Kumpul & Bible Games', ministry_team: 'Tim Pelayanan',
   admin_only: 'Halaman ini hanya untuk Pengurus Remda dan Kakak Remda.', admin_sub: 'Ringkasan aktivitas komunitas dan pengelolaan anggota.', stat_members: 'Anggota', stat_prayers: 'Permohonan doa', stat_comments: 'Komentar', stat_attend: 'Hadir minggu ini', birthdays: 'Ulang Tahun Mendatang', role_manager: 'Pengelola Peran Anggota', role_manager_sub: 'Pilih peran untuk anggota; perubahan langsung berlaku.', reports_title: 'Laporan Moderasi Doa', no_reports: 'Tidak ada laporan.',
+  delete: 'Hapus', cancel: 'Batal', delete_confirm_title: 'Hapus permohonan doa?', delete_confirm_desc: 'Permohonan beserta komentar dan update-nya akan dihapus permanen.', report_confirm_title: 'Laporkan permohonan ini?', report_confirm_desc: 'Pengurus Remda akan meninjau permohonan ini. Identitasmu tidak ditampilkan ke penulis.', reason: 'Alasan', cant_change_own_role: 'Kamu tidak bisa mengubah peranmu sendiri',
+  load_error: 'Gagal memuat data', load_error_desc: 'Periksa koneksi internetmu lalu coba lagi.', retry: 'Coba lagi', session_expired: 'Sesi sudah berakhir — buat QR baru', open_drive: 'Buka di Google Drive', empty_mail: 'Belum ada kiriman doa.',
 }
 const en: Record<string, string> = {
   nav_home: 'Home', nav_prayer: 'Prayer Wall', nav_attendance: 'Attendance', nav_worship: 'Worship', nav_more: 'More',
@@ -55,7 +57,7 @@ const en: Record<string, string> = {
   attend_sub: 'Check in at every service to keep your streak and unlock Games.', verification: 'Verification status', not_logged: 'Not signed in', not_verified: 'Not verified',
   admin_qr: 'Service Attendance QR', admin_qr_sub: 'Show on a laptop/projector so members can scan from their phones.', service_pin: 'Service PIN (4 digits)', demo_pin: 'shown on projector',
   rotate_qr: 'Generate / Rotate QR', qr_rotated: 'New QR & PIN session created!', session_expires: 'Valid until',
-  promoted: 'Congrats! You are now a verified Remaja Daniel. Bible Games unlocked!', checkin_success: 'Check-in successful!', already_checked: 'You already checked in this week',
+  promoted: 'Congrats! You are now a verified Remaja Daniel. Bible Games unlocked!', checkin_success: 'Check-in successful!', already_checked: 'You already checked in for this service',
   open_camera: 'Open Camera to Scan QR', simulate_scan: 'Simulate Successful QR Scan', cam_error: 'Camera unavailable. Use the simulation or PIN.',
   desktop_note: 'QR camera scanning is available on mobile devices. On a laptop, use the service PIN or the simulate button below.',
   qr_invalid: 'Invalid QR code', pin_wrong: 'Wrong PIN, try again', submit: 'Submit', reset_demo: 'Reset demo (become Newcomer)',
@@ -75,5 +77,7 @@ const en: Record<string, string> = {
   events_sub: 'Join Remda activities and revisit our memories.', going: 'going', open_maps: 'Open Google Maps', rsvp: 'I\u2019m Going', rsvp_yes: 'You\u2019re going', gallery: 'Photo Gallery', photo: 'Photo',
   about_sub: 'Get to know the Remaja Daniel community.', vision: 'Remda Vision', vision_text: 'To be a youth community brave and faithful like Daniel: loving God, encouraging one another, and shining light at school, campus, and home.', vision_verse: 'Daniel 1:8 — Daniel resolved not to defile himself.', schedule: 'Weekly Schedule', day_sun: 'Sunday', day_wed: 'Wednesday', day_fri: 'Friday', day_sat: 'Saturday', sched_sun: 'Remda Service', sched_wed: 'Small Groups', sched_fri: 'Worship Practice', sched_sat: 'Hangout & Bible Games', ministry_team: 'Ministry Team',
   admin_only: 'This page is only for Remda Admins and Kakak Remda.', admin_sub: 'Community activity overview and member management.', stat_members: 'Members', stat_prayers: 'Prayer requests', stat_comments: 'Comments', stat_attend: 'Attended this week', birthdays: 'Upcoming Birthdays', role_manager: 'Member Role Manager', role_manager_sub: 'Pick a role for a member; changes apply instantly.', reports_title: 'Prayer Moderation Reports', no_reports: 'No reports.',
+  delete: 'Delete', cancel: 'Cancel', delete_confirm_title: 'Delete this prayer request?', delete_confirm_desc: 'The request and all its comments and updates will be permanently removed.', report_confirm_title: 'Report this request?', report_confirm_desc: 'Remda leaders will review this request. Your identity is not shown to the author.', reason: 'Reason', cant_change_own_role: 'You cannot change your own role',
+  load_error: 'Could not load data', load_error_desc: 'Check your internet connection and try again.', retry: 'Retry', session_expired: 'Session expired — generate a new QR', open_drive: 'Open in Google Drive', empty_mail: 'No prayer notes yet.',
 }
 export const D: Record<'id' | 'en', Record<string, string>> = { id, en }

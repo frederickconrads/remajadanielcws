@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   const db = getDb()
   db.prepare(
     'INSERT INTO prayers (author_id, anon, cat, text, time_label, base_prays, answered, created_at) VALUES (?, ?, ?, ?, ?, 0, 0, ?)',
-  ).run(auth.member.id, body.anon ? 1 : 0, cat, text, 'Baru saja', new Date().toISOString())
+  ).run(auth.member.id, body.anon ? 1 : 0, cat, text, '', new Date().toISOString())
 
   return jsonOk(getBootstrapPayload(auth.member), 201)
 }

@@ -28,7 +28,9 @@ export async function POST(req: NextRequest) {
       | { id: number }
       | undefined
     if (activeSess) {
-      db.prepare('DELETE FROM attendance_logs WHERE session_id = ? AND member_id = ?').run(activeSess.id, 'me')
+      const res = db.prepare('DELETE FROM attendance_logs WHERE session_id = ? AND member_id = ?').run(activeSess.id, 'me')
+      // Undo the streak bump from that check-in so repeated demo resets don't inflate it.
+      if (Number(res.changes) > 0) db.prepare('UPDATE members SET streak = MAX(streak - 1, 0) WHERE id = ?').run('me')
     }
   }
   await setSessionCookie('me')

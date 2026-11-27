@@ -3,6 +3,7 @@ import { isDemoModeEnabled, type MemberRow } from '@/lib/server/auth'
 import { getDb } from '@/lib/server/db'
 import { jsonErr, jsonOk, requireAuth } from '@/lib/server/http'
 import { getBootstrapPayload } from '@/lib/server/queries'
+import { nextStreak } from '@/lib/server/streak'
 
 export async function POST(req: NextRequest) {
   const auth = await requireAuth()
@@ -36,12 +37,24 @@ export async function POST(req: NextRequest) {
   const nextRole = wasNewcomer ? 'member' : auth.member.role
   const now = new Date().toISOString()
 
-  db.prepare('INSERT INTO attendance_logs (session_id, member_id, checked_in_at) VALUES (?, ?, ?)').run(
-    sess.id,
-    auth.member.id,
-    now,
-  )
-  db.prepare('UPDATE members SET streak = streak + 1, role = ? WHERE id = ?').run(nextRole, auth.member.id)
+  const last = db
+    .prepare('SELECT MAX(checked_in_at) AS last FROM attendance_logs WHERE member_id = ?')
+    .get(auth.member.id) as { last: string | null }
+  const streak = nextStreak(auth.member.streak, last.last)
+
+  db.exec('BEGIN')
+  try {
+    db.prepare('INSERT INTO attendance_logs (session_id, member_id, checked_in_at) VALUES (?, ?, ?)').run(
+      sess.id,
+      auth.member.id,
+      now,
+    )
+    db.prepare('UPDATE members SET streak = ?, role = ? WHERE id = ?').run(streak, nextRole, auth.member.id)
+    db.exec('COMMIT')
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  }
 
   const updated = db
     .prepare('SELECT id, name, email, role, avatar, bday, bio, streak FROM members WHERE id = ?')

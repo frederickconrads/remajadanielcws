@@ -95,14 +95,15 @@ export function HomePage() {
           <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-mint/20"><QrCode className="size-6 text-mint" /></span>
           <div>
             <h3 className="text-lg">{checkedIn ? t('checked_banner') : t('checkin_banner')}</h3>
-            <p className="text-sm text-muted">{t('streak')}: {streak} {t('weeks')}</p>
+            {role !== 'guest' && <p className="text-sm text-muted">{t('streak')}: {streak} {t('weeks')}</p>}
           </div>
         </div>
         <GlassNavLink href="/attendance" tint="mint">{checkedIn ? t('view_attendance') : t('checkin_now')}<ChevronRight className="size-4" /></GlassNavLink>
       </Card>
 
-      <section className="md:col-span-7">
+      <section className={song ? 'md:col-span-7' : 'md:col-span-12'}>
         <h2 className="mb-3 text-xl">{t('upcoming')}</h2>
+        {up.length === 0 && <p className="text-muted">{t('no_results')}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           {up.map((e) => (
             <Link key={e.id} href={`/events/${e.id}`} className="rounded-3xl border border-line bg-surface p-5 text-left transition hover:-translate-y-0.5 hover:border-tangerine">
@@ -114,7 +115,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="md:col-span-5">
+      {song && <section className="md:col-span-5">
         <h2 className="mb-3 text-xl">{t('featured_song')}</h2>
         <Card className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -126,7 +127,7 @@ export function HomePage() {
           </div>
           <GlassNavLink href={`/worship/${song.id}`} size="sm" tint="cobalt">{t('open')}</GlassNavLink>
         </Card>
-      </section>
+      </section>}
     </div>
   )
 }

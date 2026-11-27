@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Cake, Flag, HandHeart, Lock, MessageCircle, QrCode, Users } from 'lucide-react'
 import { ROLES, type Member } from '@/lib/data'
 import { useAuth, useCommunity, useSettings } from '@/lib/store'
-import { Avatar, Card, GlassNavLink, PageTitle, RoleBadge } from '../ui-kit'
+import { Avatar, Card, ConfirmDialog, GlassNavLink, PageTitle, RoleBadge } from '../ui-kit'
 
 function getUpcomingBirthdays(members: Member[]) {
   const now = new Date()
@@ -23,9 +23,10 @@ function getUpcomingBirthdays(members: Member[]) {
 
 export function AdminPage() {
   const { t } = useSettings()
-  const { isStaff, members, setMemberRole, adminOverview } = useAuth()
+  const { isStaff, members, setMemberRole, adminOverview, meId } = useAuth()
   const { prayers, deletePrayer } = useCommunity()
   const [bdays, setBdays] = useState<ReturnType<typeof getUpcomingBirthdays>>([])
+  const [toDelete, setToDelete] = useState<number | null>(null)
   useEffect(() => {
     setBdays(getUpcomingBirthdays(members))
   }, [members])
@@ -73,7 +74,8 @@ export function AdminPage() {
                   <li key={r.id} className="rounded-2xl bg-canvas p-3 text-sm">
                     <p className="font-semibold">{r.reporterName}</p>
                     <p className="mt-1 line-clamp-2 text-muted">{r.prayerText}</p>
-                    <button onClick={() => void deletePrayer(r.prayerId)} className="mt-2 text-xs font-semibold text-rose-500 underline">{t('moderate')}</button>
+                    <p className="mt-1 text-xs text-muted">{t('reason')}: {r.reason}</p>
+                    <button onClick={() => setToDelete(r.prayerId)} className="mt-2 text-xs font-semibold text-rose-500 underline">{t('moderate')}</button>
                   </li>
                 ))}
               </ul>
@@ -89,7 +91,7 @@ export function AdminPage() {
                 <div className="flex min-w-48 items-center gap-3"><Avatar i={m.avatar} size={36} /><div><p className="font-semibold">{m.name}</p><RoleBadge role={m.role} /></div></div>
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${t('role_manager')} ${m.name}`}>
                   {ROLES.filter((r) => r.key !== 'guest').map((r) => (
-                    <button key={r.key} aria-pressed={m.role === r.key} onClick={() => setMemberRole(m.id, r.key)} className="rounded-full px-3 py-1 text-xs font-semibold transition hover:scale-105 active:scale-95"
+                    <button key={r.key} aria-pressed={m.role === r.key} disabled={m.id === meId} title={m.id === meId ? t('cant_change_own_role') : undefined} onClick={() => setMemberRole(m.id, r.key)} className="rounded-full px-3 py-1 text-xs font-semibold transition hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100"
                       style={{ background: m.role === r.key ? r.color : `color-mix(in oklab, ${r.color} 14%, transparent)`, color: m.role === r.key ? (['#F59E0B', '#10B981'].includes(r.color) ? '#18181B' : '#fff') : 'inherit' }}>
                       {t('role_' + r.key)}
                     </button>
@@ -100,6 +102,15 @@ export function AdminPage() {
           </ul>
         </Card>
       </div>
+      <ConfirmDialog
+        open={toDelete !== null}
+        onClose={() => setToDelete(null)}
+        title={t('delete_confirm_title')}
+        message={t('delete_confirm_desc')}
+        confirmLabel={t('delete')}
+        cancelLabel={t('cancel')}
+        onConfirm={() => (toDelete !== null ? deletePrayer(toDelete) : undefined)}
+      />
     </div>
   )
 }
