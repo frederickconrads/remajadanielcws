@@ -1,27 +1,45 @@
+import { eq, sql } from 'drizzle-orm'
 import { NextRequest } from 'next/server'
-import { setSessionCookie } from '@/lib/server/auth'
-import { verifyPassword } from '@/lib/server/crypto'
-import { getDb } from '@/lib/server/db'
-import { jsonErr, jsonOk } from '@/lib/server/http'
+import type { Role } from '@/lib/data'
+import { clientIp, setSessionCookie, type MemberRow } from '@/lib/server/auth'
+import { verifyAgainstDummy, verifyPassword } from '@/lib/server/crypto'
+import { getDb, schema as s } from '@/lib/server/db'
+import { jsonErr, jsonOk, tooManyAttempts } from '@/lib/server/http'
 import { getBootstrapPayload } from '@/lib/server/queries'
-import type { MemberRow } from '@/lib/server/auth'
+import { checkLimit, clearLimit, hitLimit, LIMITS } from '@/lib/server/rate-limit'
+
+const INVALID = 'Email atau password salah'
 
 export async function POST(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as { identifier?: string; password?: string }
-  const identifier = body.identifier?.trim().toLowerCase() ?? ''
+  const body = (await req.json().catch(() => ({}))) as { email?: string; identifier?: string; password?: string }
+  // `identifier` is accepted for older clients; only emails are valid now (display names aren't unique).
+  const email = (body.email ?? body.identifier ?? '').trim().toLowerCase()
   const password = body.password ?? ''
-  if (!identifier || !password) return jsonErr('Email/nama dan password wajib diisi', 400)
+  if (!email || !password) return jsonErr('Email dan password wajib diisi', 400)
+  if (!email.includes('@')) return jsonErr('Masuk menggunakan alamat email', 400)
+  if (email.length > 254 || password.length > 200) return jsonErr(INVALID, 401)
 
-  const db = getDb()
-  const row = db
-    .prepare('SELECT id, name, email, password_hash, role, avatar, bday, bio, streak FROM members WHERE lower(email) = ? OR lower(name) = ?')
-    .get(identifier, identifier) as (MemberRow & { password_hash: string }) | undefined
-
-  if (!row || !verifyPassword(password, row.password_hash)) {
-    return jsonErr('Email/nama atau password salah', 401)
+  const ip = await clientIp()
+  const byEmail = LIMITS.loginEmail(email)
+  const byIp = LIMITS.loginIp(ip)
+  for (const limit of [byEmail, byIp]) {
+    const res = await checkLimit(limit)
+    if (!res.ok) return tooManyAttempts(res.retryAfterSec, 'Terlalu banyak percobaan masuk')
   }
 
-  await setSessionCookie(row.id)
-  const { password_hash: _, ...me } = row
-  return jsonOk(getBootstrapPayload(me))
+  const [row] = await getDb().select().from(s.members).where(eq(sql`lower(${s.members.email})`, email)).limit(1)
+  const valid = row ? verifyPassword(password, row.passwordHash) : verifyAgainstDummy(password)
+
+  if (!row || !valid) {
+    await Promise.all([hitLimit(byEmail.key), hitLimit(byIp?.key)])
+    return jsonErr(INVALID, 401)
+  }
+
+  await clearLimit(byEmail.key)
+  await setSessionCookie(row.id, row.sessionVersion)
+  const me: MemberRow = {
+    id: row.id, name: row.name, email: row.email, role: row.role as Role,
+    avatar: row.avatar, bday: row.bday, bio: row.bio, streak: row.streak, groupId: row.groupId,
+  }
+  return jsonOk(await getBootstrapPayload(me))
 }

@@ -1,7 +1,8 @@
+import { desc, eq, max } from 'drizzle-orm'
 import { NextRequest } from 'next/server'
-import { isDemoModeEnabled, type MemberRow } from '@/lib/server/auth'
-import { getDb } from '@/lib/server/db'
-import { jsonErr, jsonOk, requireAuth } from '@/lib/server/http'
+import { findMember, isDemoModeEnabled } from '@/lib/server/auth'
+import { getDb, schema as s } from '@/lib/server/db'
+import { isUniqueViolation, jsonErr, jsonOk, requireAuth } from '@/lib/server/http'
 import { getBootstrapPayload } from '@/lib/server/queries'
 import { nextStreak } from '@/lib/server/streak'
 
@@ -11,54 +12,40 @@ export async function POST(req: NextRequest) {
 
   const body = (await req.json().catch(() => ({}))) as { qrToken?: string; pin?: string; simulate?: boolean }
   const db = getDb()
-  const sess = db
-    .prepare('SELECT id, qr_token, pin, expires_at FROM attendance_sessions WHERE active = 1 ORDER BY id DESC LIMIT 1')
-    .get() as { id: number; qr_token: string; pin: string; expires_at: string } | undefined
+  const [sess] = await db
+    .select()
+    .from(s.attendanceSessions)
+    .where(eq(s.attendanceSessions.active, true))
+    .orderBy(desc(s.attendanceSessions.id))
+    .limit(1)
 
   if (!sess) return jsonErr('Belum ada sesi absensi aktif', 404)
-  if (new Date(sess.expires_at).getTime() <= Date.now()) {
-    return jsonErr('Sesi absensi sudah berakhir', 410)
-  }
+  if (sess.expiresAt.getTime() <= Date.now()) return jsonErr('Sesi absensi sudah berakhir', 410)
 
   const allowSim = Boolean(body.simulate) && isDemoModeEnabled()
-  const qrMatch = typeof body.qrToken === 'string' && body.qrToken.trim().toUpperCase() === sess.qr_token.toUpperCase()
+  const qrMatch = typeof body.qrToken === 'string' && body.qrToken.trim().toUpperCase() === sess.qrToken.toUpperCase()
   const pinMatch = typeof body.pin === 'string' && body.pin.trim() === sess.pin
 
   if (!allowSim && !qrMatch && !pinMatch) {
     return jsonErr(body.pin ? 'PIN salah atau kedaluwarsa' : 'Kode QR tidak valid', 400)
   }
 
-  const already = db
-    .prepare('SELECT 1 FROM attendance_logs WHERE session_id = ? AND member_id = ?')
-    .get(sess.id, auth.member.id)
-  if (already) return jsonErr('Kamu sudah check-in pada sesi ini', 409)
-
   const wasNewcomer = auth.member.role === 'newcomer'
-  const nextRole = wasNewcomer ? 'member' : auth.member.role
-  const now = new Date().toISOString()
+  const memberId = auth.member.id
 
-  const last = db
-    .prepare('SELECT MAX(checked_in_at) AS last FROM attendance_logs WHERE member_id = ?')
-    .get(auth.member.id) as { last: string | null }
-  const streak = nextStreak(auth.member.streak, last.last)
-
-  db.exec('BEGIN')
   try {
-    db.prepare('INSERT INTO attendance_logs (session_id, member_id, checked_in_at) VALUES (?, ?, ?)').run(
-      sess.id,
-      auth.member.id,
-      now,
-    )
-    db.prepare('UPDATE members SET streak = ?, role = ? WHERE id = ?').run(streak, nextRole, auth.member.id)
-    db.exec('COMMIT')
+    await db.transaction(async (tx) => {
+      const [last] = await tx.select({ at: max(s.attendanceLogs.checkedInAt) }).from(s.attendanceLogs).where(eq(s.attendanceLogs.memberId, memberId))
+      // Unique (session_id, member_id) makes a double check-in fail here and roll back.
+      await tx.insert(s.attendanceLogs).values({ sessionId: sess.id, memberId })
+      const [me] = await tx.select({ streak: s.members.streak, role: s.members.role }).from(s.members).where(eq(s.members.id, memberId)).for('update')
+      const streak = nextStreak(me.streak, last?.at ? last.at.toISOString() : null)
+      await tx.update(s.members).set({ streak, role: me.role === 'newcomer' ? 'member' : me.role }).where(eq(s.members.id, memberId))
+    })
   } catch (e) {
-    db.exec('ROLLBACK')
+    if (isUniqueViolation(e)) return jsonErr('Kamu sudah check-in pada sesi ini', 409)
     throw e
   }
 
-  const updated = db
-    .prepare('SELECT id, name, email, role, avatar, bday, bio, streak FROM members WHERE id = ?')
-    .get(auth.member.id) as MemberRow
-
-  return jsonOk({ promoted: wasNewcomer, bootstrap: getBootstrapPayload(updated) })
+  return jsonOk({ promoted: wasNewcomer, bootstrap: await getBootstrapPayload(await findMember(memberId)) })
 }

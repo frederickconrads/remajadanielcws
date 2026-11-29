@@ -40,9 +40,11 @@ export type Prayer = {
   /** ISO timestamp; format on the client with timeAgo() from lib/format.ts */
   text: string; createdAt: string; prays: number; prayed: boolean; answered: boolean
   comments: { author: string; text: string }[]; updates: { at: string; text: string }[]
+  /** Small-group-only prayer (null = whole community). */
+  groupId: number | null
 }
-/** Seed data only (used by lib/server/db.ts). `hoursAgo` becomes created_at at seed time. */
-export type PrayerSeed = Omit<Prayer, 'createdAt' | 'prayed'> & { hoursAgo: number }
+/** Seed data only (used by scripts/db-seed.ts). `hoursAgo` becomes created_at at seed time. */
+export type PrayerSeed = Omit<Prayer, 'createdAt' | 'prayed' | 'groupId'> & { hoursAgo: number }
 export const PRAYERS: PrayerSeed[] = [
   { id: 1, authorId: 'me', anon: false, cat: 'school', text: 'Mohon doakan ujian akhir semester saya minggu depan. Saya mau belajar dengan tenang dan tidak panik saat mengerjakan soal.', hoursAgo: 2, prays: 14, answered: false, comments: [{ author: 'Maria', text: 'Semangat Erick! Aku doakan ya.' }], updates: [] },
   { id: 2, authorId: 'm2', anon: false, cat: 'family', text: 'Ayah saya sedang dirawat di rumah sakit. Mohon doa untuk kesembuhan dan kekuatan buat ibu.', hoursAgo: 5, prays: 31, answered: false, comments: [{ author: 'Kak Debora', text: 'Kami doakan keluargamu, Dave. Tuhan menyertai.' }], updates: [] },
@@ -54,8 +56,8 @@ export const PRAYERS: PrayerSeed[] = [
 
 export const PRAYER_CATS = ['school', 'family', 'health', 'personal'] as const
 
-export type Member = { id: string; name: string; role: Role; avatar: number; bday: string; bio?: string }
-export const MEMBERS: Member[] = [
+export type Member = { id: string; name: string; role: Role; avatar: number; bday: string; bio?: string; groupId: number | null }
+export const MEMBERS: Omit<Member, 'groupId'>[] = [
   { id: 'me', name: 'Erick', role: 'newcomer', avatar: 0, bday: '12-14' },
   { id: 'm2', name: 'Dave', role: 'member', avatar: 1, bday: '11-30' },
   { id: 'm3', name: 'Grace', role: 'member', avatar: 2, bday: '12-02' },
@@ -104,15 +106,66 @@ export const TESTIMONIES: Vid[] = [
   { id: 2, title: 'Kesaksian Dave: Tuhan Pulihkan Keluargaku', yt: 'nQWFzMvCfLE', by: 'Dave' },
 ]
 
-export type EventT = { id: number; title: string; date: string; time: string; place: string; upcoming: boolean; desc: string; going: number }
-export const EVENTS: EventT[] = [
-  { id: 1, title: 'Ibadah Remda Minggu', date: '29 Nov 2026', time: '09.30 WIB', place: 'Gereja Daniel, Aula Lantai 2', upcoming: true, desc: 'Ibadah mingguan dengan worship, firman, dan sesi sharing kelompok kecil.', going: 42 },
-  { id: 2, title: 'Natal Remda: Terang di Tengah Gelap', date: '19 Des 2026', time: '17.00 WIB', place: 'Gereja Daniel, Aula Utama', upcoming: true, desc: 'Perayaan Natal remaja dengan drama, paduan suara, dan makan malam bersama.', going: 68 },
-  { id: 3, title: 'Retret Remda Akhir Tahun', date: '2 Jan 2027', time: '07.00 WIB', place: 'Villa Bukit Doa, Lembang', upcoming: true, desc: 'Tiga hari dua malam untuk refleksi, game, dan bertumbuh bersama.', going: 35 },
-  { id: 4, title: 'Bakti Sosial Panti Asuhan', date: '8 Nov 2025', time: '10.00 WIB', place: 'Panti Asuhan Kasih Bunda', upcoming: false, desc: 'Berbagi kasih lewat kunjungan, permainan, dan donasi kebutuhan sehari-hari.', going: 30 },
-  { id: 5, title: 'Remda Fun Camp', date: '14 Sep 2026', time: '08.00 WIB', place: 'Taman Wisata Alam Cibodas', upcoming: false, desc: 'Outbound seru dan malam api unggun penuh pujian.', going: 55 },
-  { id: 6, title: 'Bible Quiz Night', date: '10 Okt 2026', time: '18.30 WIB', place: 'Gereja Daniel, Aula Lantai 2', upcoming: false, desc: 'Kompetisi antar kelompok kecil seputar kisah Alkitab.', going: 40 },
+/** Event as returned by the API. Times are ISO (UTC); display them with lib/format.ts helpers (WIB). */
+export type EventT = {
+  id: number; title: string; place: string; desc: string; going: number
+  startsAt: string
+  /** Optional end for multi-day events; when null the event is assumed to last DEFAULT_EVENT_HOURS. */
+  endsAt: string | null
+}
+
+/**
+ * Seed data only (scripts/db-seed.ts). Times are WIB wall-clock ("YYYY-MM-DDTHH:mm").
+ * `next-sunday` = the coming Sunday 09:30 WIB at seed time, so the demo always has a current weekly service.
+ */
+export type EventSeed = Omit<EventT, 'id' | 'startsAt' | 'endsAt'> & { startsAt: string | 'next-sunday'; endsAt?: string }
+export const EVENTS: EventSeed[] = [
+  { title: 'Ibadah Remda Minggu', startsAt: 'next-sunday', place: 'Gereja Daniel, Aula Lantai 2', desc: 'Ibadah mingguan dengan worship, firman, dan sesi sharing kelompok kecil.', going: 42 },
+  { title: 'Natal Remda: Terang di Tengah Gelap', startsAt: '2026-12-19T17:00', place: 'Gereja Daniel, Aula Utama', desc: 'Perayaan Natal remaja dengan drama, paduan suara, dan makan malam bersama.', going: 68 },
+  { title: 'Retret Remda Akhir Tahun', startsAt: '2027-01-02T07:00', endsAt: '2027-01-04T12:00', place: 'Villa Bukit Doa, Lembang', desc: 'Tiga hari dua malam untuk refleksi, game, dan bertumbuh bersama.', going: 35 },
+  { title: 'Bakti Sosial Panti Asuhan', startsAt: '2025-11-08T10:00', place: 'Panti Asuhan Kasih Bunda', desc: 'Berbagi kasih lewat kunjungan, permainan, dan donasi kebutuhan sehari-hari.', going: 30 },
+  { title: 'Remda Fun Camp', startsAt: '2026-09-14T08:00', place: 'Taman Wisata Alam Cibodas', desc: 'Outbound seru dan malam api unggun penuh pujian.', going: 55 },
+  { title: 'Bible Quiz Night', startsAt: '2026-10-10T18:30', place: 'Gereja Daniel, Aula Lantai 2', desc: 'Kompetisi antar kelompok kecil seputar kisah Alkitab.', going: 40 },
 ]
+
+/* ---------------- Small groups (kelompok kecil) ---------------- */
+
+export type GroupAnnouncement = { id: number; authorId: string; authorName: string; text: string; createdAt: string }
+/** `heldOn` is a calendar date "YYYY-MM-DD" (WIB); `attendees` are member ids. */
+export type GroupMeeting = { id: number; heldOn: string; note: string; attendees: string[] }
+export type GroupT = {
+  id: number; name: string; description: string; leaderId: string | null
+  /** 0 = Sunday … 6 = Saturday */
+  meetingDay: number | null
+  /** "HH:mm" WIB */
+  meetingTime: string | null
+  meetingPlace: string
+  memberIds: string[]
+  announcements: GroupAnnouncement[]
+  meetings: GroupMeeting[]
+}
+
+/** Seed data only (scripts/seed.ts). */
+export const GROUPS = [
+  {
+    name: 'KK Daniel', description: 'Kelompok kecil kelas 10–11. Sharing, doa, dan baca Alkitab bareng.',
+    leaderId: 'm6', meetingDay: 3, meetingTime: '18:30', meetingPlace: 'Rumah Kak Debora',
+    memberIds: ['m2', 'm3', 'm4', 'm6'],
+    announcements: [{ authorId: 'm6', text: 'Rabu ini kita bahas Daniel 3. Jangan lupa bawa Alkitab ya!', hoursAgo: 30 }],
+    meetings: [{ daysAgo: 7, note: 'Daniel 2: mimpi Nebukadnezar', attendees: ['m2', 'm3', 'm6'] }],
+    prayers: [] as { authorId: string; text: string; cat: Prayer['cat']; hoursAgo: number }[],
+  },
+  {
+    name: 'KK Yosua', description: 'Kelompok kecil kelas 12 dan mahasiswa baru.',
+    leaderId: 'm11', meetingDay: 5, meetingTime: '19:00', meetingPlace: 'Ruang Kelas 3, Gereja Daniel',
+    memberIds: ['me', 'm5', 'm7', 'm11', 'm12'],
+    announcements: [{ authorId: 'm11', text: 'Jumat ini KK pindah ke rumah Ruth, jam tetap 19.00. Sampai ketemu!', hoursAgo: 5 }],
+    meetings: [{ daysAgo: 6, note: 'Yosua 1:9 — kuat dan teguh', attendees: ['m5', 'm7', 'm11'] }],
+    prayers: [{ authorId: 'm7', text: 'Doakan aku yang lagi sulit fokus belajar menjelang ujian. Cerita lengkapnya pas KK ya.', cat: 'school' as Prayer['cat'], hoursAgo: 8 }],
+  },
+]
+
+export const DAY_KEYS = ['day_sun', 'day_mon', 'day_tue', 'day_wed', 'day_thu', 'day_fri', 'day_sat'] as const
 
 export const TRIVIA = [
   { q: 'Siapa yang dilempar ke gua singa karena berdoa?', o: ['Daniel', 'Yusuf', 'Elia', 'Paulus'], a: 0 },

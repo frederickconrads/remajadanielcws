@@ -1,5 +1,6 @@
+import { eq } from 'drizzle-orm'
 import { NextRequest } from 'next/server'
-import { getDb } from '@/lib/server/db'
+import { getDb, schema as s } from '@/lib/server/db'
 import { jsonErr, jsonOk, requireAuth } from '@/lib/server/http'
 import { getBootstrapPayload } from '@/lib/server/queries'
 
@@ -14,16 +15,10 @@ export async function POST(req: NextRequest) {
   if (toId === auth.member.id) return jsonErr('Tidak bisa mengirim ke diri sendiri', 400)
 
   const db = getDb()
-  const target = db.prepare('SELECT id FROM members WHERE id = ?').get(toId)
+  const [target] = await db.select({ id: s.members.id }).from(s.members).where(eq(s.members.id, toId)).limit(1)
   if (!target) return jsonErr('Penerima tidak ditemukan', 404)
 
-  db.prepare('INSERT INTO mails (from_id, from_name, to_id, text, opened, thanked, created_at) VALUES (?, ?, ?, ?, 0, 0, ?)').run(
-    auth.member.id,
-    auth.member.name,
-    toId,
-    text,
-    new Date().toISOString(),
-  )
+  await db.insert(s.mails).values({ fromId: auth.member.id, fromName: auth.member.name, toId, text })
 
-  return jsonOk(getBootstrapPayload(auth.member), 201)
+  return jsonOk(await getBootstrapPayload(auth.member), 201)
 }

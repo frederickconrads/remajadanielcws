@@ -1,6 +1,7 @@
+import { eq } from 'drizzle-orm'
 import { NextRequest } from 'next/server'
 import type { Song } from '@/lib/data'
-import { getDb } from '@/lib/server/db'
+import { getDb, schema as s } from '@/lib/server/db'
 import { jsonErr, jsonOk, requireMediaEditor } from '@/lib/server/http'
 import { getBootstrapPayload } from '@/lib/server/queries'
 
@@ -13,31 +14,21 @@ export async function POST(req: NextRequest) {
   const lyrics = body.lyrics ?? ''
   const artist = body.artist?.trim() || 'Remda'
   const type = body.type === 'praise' ? 'praise' : 'worship'
-  const key = body.key?.trim() || 'C'
+  const keySig = body.key?.trim() || 'C'
 
   if (!title || !lyrics.trim()) return jsonErr('Judul dan lirik wajib diisi', 400)
-
-  const db = getDb()
-  if (typeof body.id === 'number' && Number.isFinite(body.id)) {
-    const exists = db.prepare('SELECT 1 FROM songs WHERE id = ?').get(body.id)
-    if (!exists) return jsonErr('Lagu tidak ditemukan', 404)
-    db.prepare('UPDATE songs SET title = ?, artist = ?, type = ?, key_sig = ?, lyrics = ? WHERE id = ?').run(
-      title,
-      artist,
-      type,
-      key,
-      lyrics,
-      body.id,
-    )
-  } else {
-    db.prepare('INSERT INTO songs (title, artist, type, key_sig, lyrics) VALUES (?, ?, ?, ?, ?)').run(
-      title,
-      artist,
-      type,
-      key,
-      lyrics,
-    )
+  if (title.length > 120 || artist.length > 120 || keySig.length > 8 || lyrics.length > 20_000) {
+    return jsonErr('Data lagu terlalu panjang', 400)
   }
 
-  return jsonOk(getBootstrapPayload(auth.member))
+  const db = getDb()
+  const values = { title, artist, type, keySig, lyrics }
+  if (typeof body.id === 'number' && Number.isInteger(body.id)) {
+    const updated = await db.update(s.songs).set(values).where(eq(s.songs.id, body.id)).returning({ id: s.songs.id })
+    if (updated.length === 0) return jsonErr('Lagu tidak ditemukan', 404)
+  } else {
+    await db.insert(s.songs).values(values)
+  }
+
+  return jsonOk(await getBootstrapPayload(auth.member))
 }

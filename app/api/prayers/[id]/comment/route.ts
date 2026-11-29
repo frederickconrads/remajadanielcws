@@ -1,30 +1,24 @@
 import { NextRequest } from 'next/server'
-import { getDb } from '@/lib/server/db'
-import { jsonErr, jsonOk, requireAuth } from '@/lib/server/http'
+import { getDb, schema as s } from '@/lib/server/db'
+import { findVisiblePrayer } from '@/lib/server/groups'
+import { jsonErr, jsonOk, parseId, requireAuth } from '@/lib/server/http'
 import { getBootstrapPayload } from '@/lib/server/queries'
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth()
   if ('response' in auth) return auth.response
 
-  const { id } = await params
-  const prayerId = Number(id)
-  if (!Number.isFinite(prayerId)) return jsonErr('ID tidak valid', 400)
+  const prayerId = parseId((await params).id)
+  if (prayerId === null) return jsonErr('ID tidak valid', 400)
 
   const body = (await req.json().catch(() => ({}))) as { text?: string }
   const text = body.text?.trim() ?? ''
   if (!text || text.length > 500) return jsonErr('Komentar tidak valid', 400)
 
   const db = getDb()
-  const exists = db.prepare('SELECT 1 FROM prayers WHERE id = ?').get(prayerId)
-  if (!exists) return jsonErr('Doa tidak ditemukan', 404)
+  // Group-only prayers are invisible (404) to non-members of that group
+  if (!(await findVisiblePrayer(auth.member, prayerId))) return jsonErr('Doa tidak ditemukan', 404)
 
-  db.prepare('INSERT INTO prayer_comments (prayer_id, author_id, author_name, text, created_at) VALUES (?, ?, ?, ?, ?)').run(
-    prayerId,
-    auth.member.id,
-    auth.member.name,
-    text,
-    new Date().toISOString(),
-  )
-  return jsonOk(getBootstrapPayload(auth.member), 201)
+  await db.insert(s.prayerComments).values({ prayerId, authorId: auth.member.id, authorName: auth.member.name, text })
+  return jsonOk(await getBootstrapPayload(auth.member), 201)
 }

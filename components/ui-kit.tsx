@@ -1,7 +1,7 @@
 'use client'
-import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ComponentProps, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { X } from 'lucide-react'
+import { Eye, EyeOff, TriangleAlert, X } from 'lucide-react'
 import { AVATAR_COLORS, DISCIPLES, roleMeta, type Role } from '@/lib/data'
 import { useSettings } from '@/lib/store'
 
@@ -10,14 +10,15 @@ export type Tint = keyof typeof TINTS
 
 type GlassStyleOpts = {
   tint?: Tint
-  variant?: 'solid' | 'soft'
+  /** solid/soft = playful glass (default UI); flat = calm solid for forms (auth, settings) */
+  variant?: 'solid' | 'soft' | 'flat'
   size?: 'sm' | 'md' | 'lg'
   className?: string
 }
 
 function glassCls({ tint = 'tangerine', variant = 'solid', size = 'md', className = '' }: GlassStyleOpts) {
   const sz = size === 'sm' ? 'h-9 px-4 text-sm' : size === 'lg' ? 'h-14 px-7 text-base' : 'h-11 px-5 text-sm'
-  const dark = variant === 'solid' && (tint === 'amber' || tint === 'mint') ? 'dark-text' : ''
+  const dark = variant !== 'soft' && (tint === 'amber' || tint === 'mint') ? 'dark-text' : ''
   return `glass glass-${variant} ${dark} ${sz} rounded-full ${className}`
 }
 
@@ -140,8 +141,13 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
     return () => {
       cancelAnimationFrame(raf)
       window.removeEventListener('keydown', h)
-      document.body.style.overflow = ''
-      if (prevFocus && document.contains(prevFocus)) prevFocus.focus()
+      // Another dialog may already be open (e.g. a detail modal handing off to an edit form):
+      // then keep the scroll lock and don't pull focus out of that dialog.
+      const otherDialogOpen = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).some((d) => d !== dialogRef.current)
+      if (!otherDialogOpen) {
+        document.body.style.overflow = ''
+        if (prevFocus && document.contains(prevFocus)) prevFocus.focus()
+      }
     }
   }, [open])
 
@@ -186,7 +192,7 @@ export const Field = ({ label, children }: { label: string; children: ReactNode 
   </label>
 )
 export const inputCls =
-  'w-full rounded-2xl border border-line bg-canvas px-4 py-2.5 text-base text-ink outline-none focus:border-tangerine focus:ring-2 focus:ring-tangerine/30'
+  'w-full rounded-2xl border border-line bg-canvas px-4 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-tangerine focus:ring-2 focus:ring-tangerine/30 aria-invalid:border-rose-500'
 
 export function PageTitle({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
   return (
@@ -231,5 +237,50 @@ export function ConfirmDialog({
         </GlassButton>
       </div>
     </Modal>
+  )
+}
+
+/**
+ * Password field with a show/hide toggle and a Caps Lock warning. Use inside <Field>.
+ * Pass `hint` for helper text; it is linked via aria-describedby together with the Caps Lock notice.
+ */
+export function PasswordInput({ hint, id, className = '', onKeyUp, onKeyDown, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { hint?: string }) {
+  const { t } = useSettings()
+  const [visible, setVisible] = useState(false)
+  const [caps, setCaps] = useState(false)
+  const baseId = id ?? 'password'
+  const describedBy = [hint ? `${baseId}-hint` : '', caps ? `${baseId}-caps` : ''].filter(Boolean).join(' ') || undefined
+  const checkCaps = (e: ReactKeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState?.('CapsLock') ?? false)
+  return (
+    <>
+      <span className="relative block">
+        <input
+          {...props}
+          id={baseId}
+          type={visible ? 'text' : 'password'}
+          aria-describedby={describedBy}
+          onKeyDown={(e) => { checkCaps(e); onKeyDown?.(e) }}
+          onKeyUp={(e) => { checkCaps(e); onKeyUp?.(e) }}
+          onBlur={(e) => { setCaps(false); props.onBlur?.(e) }}
+          className={`${inputCls} pr-12 ${className}`}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? t('hide_password') : t('show_password')}
+          aria-pressed={visible}
+          aria-controls={baseId}
+          className="absolute inset-y-0 right-1.5 my-auto grid size-9 place-items-center rounded-xl text-muted transition-colors hover:bg-line/60 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+        >
+          {visible ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+        </button>
+      </span>
+      {caps && (
+        <span id={`${baseId}-caps`} role="status" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+          <TriangleAlert className="size-3.5" />{t('caps_lock_on')}
+        </span>
+      )}
+      {hint && <span id={`${baseId}-hint`} className="mt-1.5 block text-xs font-normal text-muted">{hint}</span>}
+    </>
   )
 }

@@ -1,13 +1,13 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Award, BookOpen, Check, Compass, Flame, Heart, Lock, LogOut, Mail as MailIcon, Send, Sparkles, Wheat } from 'lucide-react'
+import { Award, BookOpen, Check, Compass, Flame, Heart, KeyRound, LogOut, Mail as MailIcon, Send, ShieldCheck, Sparkles, Wheat } from 'lucide-react'
 import { DISCIPLES } from '@/lib/data'
 import { useAuth, useCommunity, useSay, useSettings } from '@/lib/store'
-import { Avatar, Card, Field, GlassButton, GlassNavLink, Modal, PageTitle, Pills, RoleBadge, inputCls } from '../ui-kit'
+import { Avatar, Card, Field, GlassButton, GlassNavLink, Modal, PageTitle, PasswordInput, Pills, RoleBadge, inputCls } from '../ui-kit'
 
 export function ProfilePage() {
   const { t, lang } = useSettings()
-  const { meId, role, name, bio, avatar, updateProfile, logout, members, setLoginOpen } = useAuth()
+  const { meId, role, name, bio, avatar, updateProfile, logout, members } = useAuth()
   const { mails, openMail, thankMail, sendMail, sent, earned, prayers, bookmarks, VERSES, toggleBookmark } = useCommunity()
   const say = useSay()
   const [tab, setTab] = useState<'mail' | 'saved'>('mail')
@@ -23,16 +23,6 @@ export function ProfilePage() {
     setDraftBio(bio)
   }, [name, bio])
 
-  if (role === 'guest') {
-    return (
-      <Card className="mx-auto max-w-md text-center">
-        <Lock className="mx-auto size-10 text-muted" />
-        <h1 className="mt-3 text-2xl">{t('profile_locked')}</h1>
-        <p className="mb-5 mt-2 text-muted">{t('login_desc')}</p>
-        <GlassButton size="lg" tint="tangerine" onClick={() => setLoginOpen(true)}>{t('login_title')}</GlassButton>
-      </Card>
-    )
-  }
   const badges = [
     { k: 'founding', Icon: Award, on: earned.founding },
     { k: 'streak', Icon: Flame, on: earned.streak },
@@ -52,7 +42,8 @@ export function ProfilePage() {
         <GlassButton size="sm" variant="soft" tint="stone" onClick={() => void logout()}><LogOut className="size-4" />{t('logout')}</GlassButton>
       } />
       <div className="grid gap-5 md:grid-cols-12">
-        <Card className="md:col-span-5">
+        <div className="grid content-start gap-5 md:col-span-5">
+        <Card>
           <div className="flex items-center gap-4">
             <button onClick={() => setPick(true)} aria-label={t('choose_avatar')} className="rounded-3xl transition hover:scale-105"><Avatar i={avatar} size={88} /></button>
             <div className="min-w-0">
@@ -73,6 +64,8 @@ export function ProfilePage() {
             ))}
           </div>
         </Card>
+        <SecurityCard />
+        </div>
 
         <div className="md:col-span-7">
           <Pills value={tab} onChange={setTab} tint="cobalt" items={[{ k: 'mail', label: `${t('mailbox')}${unread ? ` (${unread})` : ''}` }, { k: 'saved', label: t('saved') }]} />
@@ -150,5 +143,54 @@ export function ProfilePage() {
         </GlassButton>
       </Modal>
     </div>
+  )
+}
+
+/** Account security: change password (signs out other devices). */
+function SecurityCard() {
+  const { t } = useSettings()
+  const { changePassword } = useAuth()
+  const [open, setOpen] = useState(false)
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const close = () => { if (busy) return; setOpen(false); setCurrent(''); setNext(''); setConfirm(''); setError('') }
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (next !== confirm) { setError(t('password_mismatch')); return }
+    setBusy(true)
+    setError('')
+    const res = await changePassword(current, next)
+    setBusy(false)
+    if (res.ok) { setOpen(false); setCurrent(''); setNext(''); setConfirm('') }
+    else setError(res.error)
+  }
+
+  return (
+    <Card>
+      <h2 className="flex items-center gap-2 text-lg"><ShieldCheck className="size-5 text-mint" />{t('security')}</h2>
+      <p className="mb-4 mt-1 text-sm text-muted">{t('security_desc')}</p>
+      <GlassButton size="sm" variant="soft" tint="stone" onClick={() => setOpen(true)}><KeyRound className="size-4" />{t('change_password')}</GlassButton>
+      <Modal open={open} onClose={close} title={t('change_password')}>
+        {error && <p role="alert" className="mb-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-700 dark:text-rose-300">{error}</p>}
+        <form onSubmit={submit}>
+          <Field label={t('current_password')}>
+            <PasswordInput id="pw-current" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required maxLength={200} disabled={busy} />
+          </Field>
+          <Field label={t('new_password')}>
+            <PasswordInput id="pw-new" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required minLength={6} maxLength={200} hint={t('password_hint')} disabled={busy} />
+          </Field>
+          <Field label={t('confirm_password')}>
+            <PasswordInput id="pw-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required minLength={6} maxLength={200} disabled={busy} aria-invalid={confirm && confirm !== next ? true : undefined} />
+          </Field>
+          <p className="mb-4 text-xs text-muted">{t('other_devices_signed_out')}</p>
+          <GlassButton type="submit" variant="flat" tint="tangerine" className="w-full" disabled={busy}>{busy ? t('processing') : t('save_password')}</GlassButton>
+        </form>
+      </Modal>
+    </Card>
   )
 }

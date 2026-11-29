@@ -2,10 +2,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   DEVOTIONALS, VERSES,
-  type EventT, type Mail, type Member, type PPT, type Prayer, type Role, type Song, type Vid,
+  type EventT, type GroupT, type Mail, type Member, type PPT, type Prayer, type Role, type Song, type Vid,
 } from './data'
 import { D } from './i18n'
 import { patchStorage, readStorage } from './persistence'
+import { loginHref, safeNextPath } from './routes'
 import type { ActiveSessionInfo, AdminOverview } from './server/queries'
 
 export type BootstrapData = {
@@ -18,6 +19,7 @@ export type BootstrapData = {
     bday: string
     bio: string
     streak: number
+    groupId: number | null
     checkedIn: boolean
   } | null
   demoMode: boolean
@@ -35,6 +37,13 @@ export type BootstrapData = {
   points: { trivia: number; scramble: number; guess: number }
   activeSession: ActiveSessionInfo | null
   adminOverview: AdminOverview | null
+  groups: GroupT[]
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
 }
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -44,9 +53,18 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   })
   const data = (await res.json().catch(() => ({}))) as T & { error?: string }
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`)
+    throw new ApiError(data.error || `Request failed (${res.status})`, res.status)
   }
   return data
+}
+
+/** Full-page navigation: re-runs proxy.ts and re-bootstraps the store with the new session. */
+function hardNavigate(path: string) {
+  window.location.assign(path)
+}
+
+function currentPath() {
+  return `${window.location.pathname}${window.location.search}`
 }
 
 /* ---------------- Toast ---------------- */
@@ -119,7 +137,6 @@ function useBackendStore() {
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [demoMode, setDemoMode] = useState(false)
-  const [loginOpen, setLoginOpen] = useState(false)
 
   const [meId, setMeId] = useState<string | null>(null)
   const [role, setRoleState] = useState<Role>('guest')
@@ -143,6 +160,8 @@ function useBackendStore() {
   const [points, setPoints] = useState({ trivia: 0, scramble: 0, guess: 0 })
   const [activeSession, setActiveSession] = useState<ActiveSessionInfo | null>(null)
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null)
+  const [groups, setGroups] = useState<GroupT[]>([])
+  const [myGroupId, setMyGroupId] = useState<number | null>(null)
 
   const [versesSeen, setVersesSeen] = useState(0)
   const [devosRead, setDevosRead] = useState<number[]>([])
@@ -181,6 +200,8 @@ function useBackendStore() {
     setPoints(b.points)
     setActiveSession(b.activeSession)
     setAdminOverview(b.adminOverview)
+    setGroups(b.groups)
+    setMyGroupId(b.me?.groupId ?? null)
     setLoadError(false)
     setReady(true)
   }, [])
@@ -208,6 +229,11 @@ function useBackendStore() {
     try {
       return await fn()
     } catch (e) {
+      // Session expired/revoked while the page was open → back to login, then return here.
+      if (e instanceof ApiError && e.status === 401) {
+        hardNavigate(loginHref(currentPath()))
+        return null
+      }
       const err = e instanceof Error ? e : new Error('Request failed')
       if (onError) onError(err)
       else say(err.message)
@@ -216,58 +242,77 @@ function useBackendStore() {
   }, [say])
 
   const requireLogin = useCallback(() => {
-    if (role === 'guest' || !meId) { setLoginOpen(true); return false }
+    if (role === 'guest' || !meId) { hardNavigate(loginHref(currentPath())); return false }
     return true
   }, [meId, role])
 
+  /** Demo only: switch the seeded `me` account's role. "guest" signs out and leaves the app. */
   const setRole = useCallback(async (r: Role) => {
     const data = await runAction(() =>
       apiJson<BootstrapData>('/api/auth/demo-role', { method: 'POST', body: JSON.stringify({ role: r }) }),
     )
-    if (data) {
-      applyBootstrap(data)
-      say(`${t('role_now')}: ${D[lang]['role_' + r]}`)
-    }
+    if (!data) return
+    if (r === 'guest') { hardNavigate('/welcome'); return }
+    applyBootstrap(data)
+    say(`${t('role_now')}: ${D[lang]['role_' + r]}`)
   }, [applyBootstrap, lang, runAction, say, t])
 
-  const loginAs = useCallback(async (r: Role) => {
-    setLoginOpen(false)
-    await setRole(r)
-  }, [setRole])
-
-  const loginWithPassword = useCallback(async (identifier: string, password: string) => {
+  /** Demo only (login page quick buttons): sign in as the seeded account with role `r`. */
+  const loginAs = useCallback(async (r: Role, next?: string | null) => {
     const data = await runAction(() =>
-      apiJson<BootstrapData>('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password }) }),
+      apiJson<BootstrapData>('/api/auth/demo-role', { method: 'POST', body: JSON.stringify({ role: r }) }),
     )
-    if (data) {
-      applyBootstrap(data)
-      setLoginOpen(false)
-      say(`${t('greet')}, ${data.me?.name ?? ''}`)
-      return true
-    }
-    return false
-  }, [applyBootstrap, runAction, say, t])
+    if (data) hardNavigate(safeNextPath(next))
+  }, [runAction])
 
-  const registerAccount = useCallback(async (payload: { name: string; email: string; password: string; bday?: string }) => {
-    const data = await runAction(() =>
-      apiJson<BootstrapData>('/api/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+  type AuthResult = { ok: true } | { ok: false; error: string }
+
+  /** On success navigates into the app (to `next` when it is a safe in-app path). */
+  const loginWithPassword = useCallback(async (email: string, password: string, next?: string | null): Promise<AuthResult> => {
+    let error = ''
+    const data = await runAction(
+      () => apiJson<BootstrapData>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+      (err) => { error = err.message },
     )
-    if (data) {
-      applyBootstrap(data)
-      setLoginOpen(false)
-      say(`${t('greet')}, ${data.me?.name ?? ''}`)
-      return true
-    }
-    return false
-  }, [applyBootstrap, runAction, say, t])
+    if (!data) return { ok: false, error }
+    hardNavigate(safeNextPath(next))
+    return { ok: true }
+  }, [runAction])
+
+  const registerAccount = useCallback(async (payload: { name: string; email: string; password: string; bday?: string }): Promise<AuthResult> => {
+    let error = ''
+    const data = await runAction(
+      () => apiJson<BootstrapData>('/api/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+      (err) => { error = err.message },
+    )
+    if (!data) return { ok: false, error }
+    hardNavigate('/')
+    return { ok: true }
+  }, [runAction])
+
+  /** Change own password; other devices are signed out, this one stays signed in. */
+  const changePassword = useCallback(async (current: string, next: string): Promise<AuthResult> => {
+    let error = ''
+    const data = await runAction(
+      () => apiJson<{ ok: true }>('/api/profile/password', { method: 'POST', body: JSON.stringify({ current, next }) }),
+      (err) => { error = err.message },
+    )
+    if (!data) return { ok: false, error }
+    say(t('password_changed'))
+    return { ok: true }
+  }, [runAction, say, t])
+
+  /** Staff: one-time reset link for a member (shared privately, valid 24 h). */
+  const createResetLink = useCallback(async (memberId: string) => {
+    return runAction(() =>
+      apiJson<{ url: string; expiresAt: string; name: string }>(`/api/admin/members/${memberId}/password-reset`, { method: 'POST' }),
+    )
+  }, [runAction])
 
   const logout = useCallback(async () => {
     const data = await runAction(() => apiJson<BootstrapData>('/api/auth/logout', { method: 'POST' }))
-    if (data) {
-      applyBootstrap(data)
-      say(t('logout'))
-    }
-  }, [applyBootstrap, runAction, say, t])
+    if (data) hardNavigate('/welcome')
+  }, [runAction])
 
   const updateProfile = useCallback(async (patch: { name?: string; bio?: string; avatar?: number }) => {
     const data = await runAction(() =>
@@ -316,7 +361,8 @@ function useBackendStore() {
     }
   }, [applyBootstrap, lang, members, runAction, say])
 
-  const addPrayer = useCallback(async (payload: { text: string; cat: Prayer['cat']; anon: boolean }) => {
+  /** `scope: 'group'` posts to the member's small group only. */
+  const addPrayer = useCallback(async (payload: { text: string; cat: Prayer['cat']; anon: boolean; scope?: 'all' | 'group' }) => {
     if (!requireLogin()) return false
     const data = await runAction(() =>
       apiJson<BootstrapData>('/api/prayers', { method: 'POST', body: JSON.stringify(payload) }),
@@ -377,6 +423,53 @@ function useBackendStore() {
     if (data) { applyBootstrap(data); say(t('media_added')); return true }
     return false
   }, [applyBootstrap, runAction, say, t])
+
+  /** Staff: create (no id) or update an event. Times are ISO strings (WIB inputs converted by the form). */
+  const saveEvent = useCallback(async (input: { id?: number; title: string; place: string; desc: string; startsAt: string; endsAt: string | null }) => {
+    const { id, ...body } = input
+    let error = ''
+    const data = await runAction(
+      () => apiJson<BootstrapData>(id ? `/api/events/${id}` : '/api/events', { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) }),
+      (err) => { error = err.message },
+    )
+    if (!data) return { ok: false as const, error }
+    applyBootstrap(data)
+    say(t('event_saved'))
+    return { ok: true as const }
+  }, [applyBootstrap, runAction, say, t])
+
+  const deleteEvent = useCallback(async (id: number) => {
+    const data = await runAction(() => apiJson<BootstrapData>(`/api/events/${id}`, { method: 'DELETE' }))
+    if (data) { applyBootstrap(data); say(t('event_deleted')) }
+    return Boolean(data)
+  }, [applyBootstrap, runAction, say, t])
+
+  /* ---- Small groups ---- */
+  type Ok = { ok: true } | { ok: false; error: string }
+  /** Runs a group mutation; returns {ok,error} for forms and toasts `successKey` on success. */
+  const groupAction = useCallback(async (url: string, method: string, body: unknown, successKey?: string): Promise<Ok> => {
+    let error = ''
+    const data = await runAction(
+      () => apiJson<BootstrapData>(url, { method, body: body === undefined ? undefined : JSON.stringify(body) }),
+      (err) => { error = err.message },
+    )
+    if (!data) return { ok: false, error }
+    applyBootstrap(data)
+    if (successKey) say(t(successKey))
+    return { ok: true }
+  }, [applyBootstrap, runAction, say, t])
+
+  const saveGroup = useCallback((input: { id?: number; name?: string; description: string; leaderId?: string | null; meetingDay: number | null; meetingTime: string | null; meetingPlace: string }) => {
+    const { id, ...body } = input
+    return groupAction(id ? `/api/groups/${id}` : '/api/groups', id ? 'PATCH' : 'POST', body, 'group_saved')
+  }, [groupAction])
+  const deleteGroup = useCallback((id: number) => groupAction(`/api/groups/${id}`, 'DELETE', undefined, 'group_deleted'), [groupAction])
+  const addGroupMember = useCallback((groupId: number, memberId: string) => groupAction(`/api/groups/${groupId}/members`, 'POST', { memberId }, 'group_member_added'), [groupAction])
+  const removeGroupMember = useCallback((groupId: number, memberId: string) => groupAction(`/api/groups/${groupId}/members/${encodeURIComponent(memberId)}`, 'DELETE', undefined, 'group_member_removed'), [groupAction])
+  const postAnnouncement = useCallback((groupId: number, text: string) => groupAction(`/api/groups/${groupId}/announcements`, 'POST', { text }, 'announcement_posted'), [groupAction])
+  const deleteAnnouncement = useCallback((groupId: number, id: number) => groupAction(`/api/groups/${groupId}/announcements/${id}`, 'DELETE', undefined, 'deleted_short'), [groupAction])
+  const saveMeeting = useCallback((groupId: number, input: { heldOn: string; note: string; attendeeIds: string[] }) => groupAction(`/api/groups/${groupId}/meetings`, 'POST', input, 'meeting_saved'), [groupAction])
+  const deleteMeeting = useCallback((groupId: number, id: number) => groupAction(`/api/groups/${groupId}/meetings/${id}`, 'DELETE', undefined, 'deleted_short'), [groupAction])
 
   const toggleRsvp = useCallback(async (eventId: number) => {
     if (!requireLogin()) return
@@ -441,30 +534,32 @@ function useBackendStore() {
   }), [devosRead.length, prayedCount, streak, versesSeen])
 
   const auth = useMemo(() => ({
-    ready, loadError, reload, demoMode, meId, role, setRole, loginOpen, setLoginOpen, loginAs,
+    ready, loadError, reload, demoMode, meId, role, setRole, loginAs,
     loginWithPassword, registerAccount, logout, requireLogin,
-    name, bio, avatar, updateProfile, members, roleOf, setMemberRole,
+    name, bio, avatar, updateProfile, changePassword, createResetLink, members, roleOf, setMemberRole,
     streak, checkedIn, checkIn, gamesUnlocked, isStaff, canEditMedia,
     activeSession, rotateAttendanceSession, adminOverview,
   }), [
-    ready, loadError, reload, demoMode, meId, role, setRole, loginOpen, loginAs,
+    ready, loadError, reload, demoMode, meId, role, setRole, loginAs,
     loginWithPassword, registerAccount, logout, requireLogin,
-    name, bio, avatar, updateProfile, members, roleOf, setMemberRole,
+    name, bio, avatar, updateProfile, changePassword, createResetLink, members, roleOf, setMemberRole,
     streak, checkedIn, checkIn, gamesUnlocked, isStaff, canEditMedia,
     activeSession, rotateAttendanceSession, adminOverview,
   ])
 
   const community = useMemo(() => ({
     prayers, addPrayer, togglePray, addPrayerComment, addPrayerUpdate, reportPrayer, deletePrayer,
+    groups, myGroupId, saveGroup, deleteGroup, addGroupMember, removeGroupMember, postAnnouncement, deleteAnnouncement, saveMeeting, deleteMeeting,
     mails, openMail, thankMail, sendMail, sent, bookmarks, toggleBookmark,
     prayedCount, versesSeen, setVersesSeen, devosRead, setDevosRead,
     songs, saveSong, ppts, podcasts, testimonies, addMedia,
-    points, addGameScore, rsvp, toggleRsvp, earned, VERSES, DEVOTIONALS, EVENTS: events,
+    points, addGameScore, rsvp, toggleRsvp, saveEvent, deleteEvent, earned, VERSES, DEVOTIONALS, EVENTS: events,
   }), [
     prayers, addPrayer, togglePray, addPrayerComment, addPrayerUpdate, reportPrayer, deletePrayer,
+    groups, myGroupId, saveGroup, deleteGroup, addGroupMember, removeGroupMember, postAnnouncement, deleteAnnouncement, saveMeeting, deleteMeeting,
     mails, openMail, thankMail, sendMail, sent, bookmarks, toggleBookmark,
     prayedCount, versesSeen, devosRead, songs, saveSong, ppts, podcasts, testimonies, addMedia,
-    points, addGameScore, rsvp, toggleRsvp, earned, events,
+    points, addGameScore, rsvp, toggleRsvp, saveEvent, deleteEvent, earned, events,
   ])
 
   return { auth, community }

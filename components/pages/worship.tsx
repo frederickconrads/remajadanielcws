@@ -3,55 +3,24 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ChevronsDown, Minus, Pause, Pencil, Plus, Search } from 'lucide-react'
+import { parseChordLine, prefersFlat, transposeChord } from '@/lib/chords'
 import type { Song } from '@/lib/data'
 import { useAuth, useCommunity, useSettings } from '@/lib/store'
 import { Card, Field, GlassButton, Modal, PageTitle, Pills, inputCls } from '../ui-kit'
-
-const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-const FLAT_SCALE = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
-const FLAT: Record<string, string> = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' }
-const FLAT_KEYS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Dm', 'Gm', 'Cm', 'Fm', 'Bbm'])
-const CHORD_TOKEN_RE = /^([A-G][#b]?)(.*)$/
-const CHORD_PART_RE = /^[A-G][#b]?(?:m|maj|min|dim|aug|sus|add|[0-9])*$/
-
-function trNote(note: string, n: number, preferFlat: boolean) {
-  const i = SHARP.indexOf(FLAT[note] ?? note)
-  if (i < 0) return note
-  const scale = preferFlat ? FLAT_SCALE : SHARP
-  return scale[(i + n + 120) % 12]
-}
-
-function tr(chord: string, n: number, preferFlat = false) {
-  const parts = chord.split('/')
-  if (!parts.every((p) => CHORD_PART_RE.test(p.trim()))) return chord
-  return parts
-    .map((p) => {
-      const m = p.trim().match(CHORD_TOKEN_RE)
-      return m ? `${trNote(m[1], n, preferFlat)}${m[2]}` : p
-    })
-    .join('/')
-}
 
 function Lyrics({ text, shift, preferFlat }: { text: string; shift: number; preferFlat: boolean }) {
   return (
     <div className="space-y-3 text-lg">
       {text.split('\n').map((line, i) => {
         if (!line.trim()) return <div key={i} className="h-4" />
-        const segs = line.split(/(\[[^\]]+\])/).filter(Boolean)
-        const out: { c: string; l: string }[] = []
-        let c = ''
-        segs.forEach((s) => {
-          if (s.startsWith('[')) { if (c) out.push({ c, l: '' }); c = s.slice(1, -1) }
-          else { out.push({ c, l: s }); c = '' }
-        })
-        if (c) out.push({ c, l: '' })
+        const out = parseChordLine(line)
         return (
           <p key={i} className="flex flex-wrap items-end leading-tight">
             {out.map((o, j) => (
               <Fragment key={j}>
                 <span className="inline-flex flex-col">
-                  <span className="h-6 pr-2 font-bold text-tangerine">{o.c ? tr(o.c, shift, preferFlat) : ''}</span>
-                  <span className="whitespace-pre">{o.l || '\u00a0'}</span>
+                  <span className="h-6 pr-2 font-bold text-tangerine">{o.chord ? transposeChord(o.chord, shift, preferFlat) : ''}</span>
+                  <span className="whitespace-pre">{o.text || '\u00a0'}</span>
                 </span>
               </Fragment>
             ))}
@@ -68,8 +37,8 @@ function Detail({ song, onBack, onEdit, canEdit }: { song: Song; onBack: () => v
   const [auto, setAuto] = useState(false)
   const [speed, setSpeed] = useState<1 | 2 | 3>(1)
   const box = useRef<HTMLDivElement>(null)
-  const currentKey = tr(song.key, shift, FLAT_KEYS.has(song.key) || song.key.includes('b'))
-  const preferFlat = FLAT_KEYS.has(currentKey) || currentKey.includes('b')
+  const currentKey = transposeChord(song.key, shift, prefersFlat(song.key))
+  const preferFlat = prefersFlat(currentKey)
 
   useEffect(() => {
     setShift(0)

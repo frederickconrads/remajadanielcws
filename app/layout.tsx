@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from 'next'
 import { Plus_Jakarta_Sans, DM_Sans } from 'next/font/google'
-import { AppShell } from '@/components/shell'
+import { Providers } from '@/components/shell'
 import './globals.css'
 
 const head = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-head', weight: ['600', '700', '800'] })
 const body = DM_Sans({ subsets: ['latin'], variable: '--font-body' })
 
 export const metadata: Metadata = {
-  title: 'Remaja Daniel (Remda) — Komunitas Remaja Kristen',
+  title: { default: 'Remaja Daniel (Remda) — Komunitas Remaja Kristen', template: '%s · Remda' },
   description:
     'Prototipe aplikasi komunitas Remaja Daniel (Remda): Prayer Wall, absensi ibadah, perpustakaan worship, khotbah, renungan, dan game Alkitab.',
 }
@@ -30,7 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: PREFS_SCRIPT }} />
       </head>
       <body className="antialiased">
-        <AppShell>{children}</AppShell>
+        <Providers>{children}</Providers>
       </body>
     </html>
   )

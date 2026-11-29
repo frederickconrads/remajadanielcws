@@ -1,4 +1,7 @@
-import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto'
+
+/** Name of the HMAC-signed session cookie (shared by auth.ts and proxy.ts). */
+export const SESSION_COOKIE = 'remda_session'
 
 const DEV_SECRET = 'remda-dev-secret-change-in-production'
 
@@ -21,6 +24,17 @@ export function hashPassword(password: string): string {
   return `${salt}:${derived}`
 }
 
+/**
+ * A valid hash of a random throwaway password. Login verifies against it when the email is unknown, so
+ * "no such account" and "wrong password" take the same time (no account enumeration via timing).
+ */
+let dummyHash: string | null = null
+export function verifyAgainstDummy(password: string): false {
+  dummyHash ??= hashPassword(randomBytes(16).toString('hex'))
+  verifyPassword(password, dummyHash)
+  return false
+}
+
 export function verifyPassword(password: string, stored: string): boolean {
   const [salt, hashHex] = stored.split(':')
   if (!salt || !hashHex) return false
@@ -30,7 +44,8 @@ export function verifyPassword(password: string, stored: string): boolean {
   return timingSafeEqual(expected, actual)
 }
 
-export type SessionPayload = { sub: string; exp: number }
+/** `v` = members.session_version at sign-in; bumping the column revokes every older token. */
+export type SessionPayload = { sub: string; exp: number; v?: number }
 
 export function signSessionToken(payload: SessionPayload): string {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
@@ -53,6 +68,15 @@ export function verifySessionToken(token: string): SessionPayload | null {
   } catch {
     return null
   }
+}
+
+/** Opaque one-time token for password reset links (only its hash is stored). */
+export function generateResetToken(): string {
+  return randomBytes(32).toString('base64url')
+}
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex')
 }
 
 export function generateQrToken(): string {

@@ -4,16 +4,17 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   BookOpen, CalendarDays, ChevronDown, Gamepad2, HandHeart, Home, Info, LayoutDashboard,
-  LogIn, MoreHorizontal, Moon, Music, QrCode, RefreshCw, Sun, UserRound, Video, WifiOff,
+  MoreHorizontal, Moon, Music, QrCode, RefreshCw, Sun, UserRound, UsersRound, Video, WifiOff,
 } from 'lucide-react'
 import { ROLES } from '@/lib/data'
-import { isRouteActive, PAGE_PATHS, type Page } from '@/lib/routes'
+import { isRouteActive, loginHref, PAGE_PATHS, type Page } from '@/lib/routes'
 import { StoreProvider, useAuth, useSettings, useToast } from '@/lib/store'
-import { Avatar, Card, Field, GlassButton, GlassNavLink, Modal, Pills, RoleBadge, inputCls } from './ui-kit'
+import { Avatar, Card, GlassButton, GlassNavLink, Modal, RoleBadge } from './ui-kit'
 
 const NAV: { p: Page; k: string; Icon: typeof Home }[] = [
   { p: 'home', k: 'nav_home', Icon: Home },
   { p: 'prayer', k: 'nav_prayer', Icon: HandHeart },
+  { p: 'group', k: 'nav_group', Icon: UsersRound },
   { p: 'attendance', k: 'nav_attendance', Icon: QrCode },
   { p: 'worship', k: 'nav_worship', Icon: Music },
   { p: 'media', k: 'nav_media', Icon: Video },
@@ -24,18 +25,35 @@ const NAV: { p: Page; k: string; Icon: typeof Home }[] = [
 ]
 const DOCK: Page[] = ['home', 'prayer', 'attendance', 'worship']
 
-function Logo() {
+export function Logo({ alwaysShowName = false }: { alwaysShowName?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
       <span className="grid size-9 place-items-center rounded-xl bg-tangerine font-heading text-lg font-extrabold text-white" aria-hidden>R</span>
-      <span className="hidden font-heading text-lg font-extrabold leading-none tracking-tight sm:inline">Remda</span>
+      <span className={`${alwaysShowName ? '' : 'hidden sm:inline'} font-heading text-lg font-extrabold leading-none tracking-tight`}>Remda</span>
     </span>
   )
 }
 
-export function Header() {
-  const { lang, setLang, dark, setDark, t } = useSettings()
-  const { role, setRole, avatar, demoMode, setLoginOpen, ready } = useAuth()
+/** Language + theme toggles, shared by the app header and the public header. */
+function PrefToggles() {
+  const { lang, setLang, dark, setDark } = useSettings()
+  return (
+    <>
+      <GlassButton size="sm" variant="soft" tint="amber" className="max-sm:!px-3" onClick={() => setLang(lang === 'id' ? 'en' : 'id')} aria-label={lang === 'id' ? 'Switch to English' : 'Ganti ke Bahasa Indonesia'}>
+        <span className={lang === 'id' ? 'font-extrabold' : 'opacity-50'}>ID</span>/<span className={lang === 'en' ? 'font-extrabold' : 'opacity-50'}>EN</span>
+      </GlassButton>
+      <GlassButton size="sm" variant="soft" tint="stone" className="!px-3" onClick={() => setDark(!dark)} aria-label={dark ? 'Light mode' : 'Dark mode'}>
+        {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+      </GlassButton>
+    </>
+  )
+}
+
+/* ---------------- App (signed-in) chrome ---------------- */
+
+function Header() {
+  const { t } = useSettings()
+  const { role, setRole, avatar, demoMode, ready } = useAuth()
   const [roleOpen, setRoleOpen] = useState(false)
 
   useEffect(() => {
@@ -45,17 +63,13 @@ export function Header() {
     return () => window.removeEventListener('keydown', onKey)
   }, [roleOpen])
 
+  const signedIn = ready && role !== 'guest'
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
         <Link href={PAGE_PATHS.home} aria-label="Remda Home"><Logo /></Link>
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {ready && role === 'guest' && (
-            <GlassButton size="sm" variant="solid" tint="tangerine" className="max-sm:!px-3" onClick={() => setLoginOpen(true)} aria-label={t('sign_in')}>
-              <LogIn className="size-4" /><span className="max-sm:hidden">{t('sign_in')}</span>
-            </GlassButton>
-          )}
-          {demoMode && ready ? (
+          {signedIn && demoMode ? (
             <div className="relative">
               <GlassButton size="sm" variant="soft" tint="cobalt" onClick={() => setRoleOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={roleOpen} aria-label={t('demo_role')}>
                 <RoleBadge role={role} />
@@ -69,7 +83,7 @@ export function Header() {
                     {ROLES.map((r) => (
                       <button
                         key={r.key} role="option" aria-selected={role === r.key}
-                        onClick={() => { setRole(r.key); setRoleOpen(false) }}
+                        onClick={() => { void setRole(r.key); setRoleOpen(false) }}
                         className={`flex w-full items-center justify-between rounded-2xl px-3 py-2 text-left hover:bg-canvas ${role === r.key ? 'bg-canvas' : ''}`}
                       >
                         <RoleBadge role={r.key} />
@@ -80,23 +94,22 @@ export function Header() {
                 </>
               )}
             </div>
-          ) : role !== 'guest' ? (
+          ) : signedIn ? (
             <span className="max-sm:hidden"><RoleBadge role={role} /></span>
           ) : null}
-          <GlassButton size="sm" variant="soft" tint="amber" className="max-sm:!px-3" onClick={() => setLang(lang === 'id' ? 'en' : 'id')} aria-label={lang === 'id' ? 'Switch to English' : 'Ganti ke Bahasa Indonesia'}>
-            <span className={lang === 'id' ? 'font-extrabold' : 'opacity-50'}>ID</span>/<span className={lang === 'en' ? 'font-extrabold' : 'opacity-50'}>EN</span>
-          </GlassButton>
-          <GlassButton size="sm" variant="soft" tint="stone" className="!px-3" onClick={() => setDark(!dark)} aria-label={dark ? 'Light mode' : 'Dark mode'}>
-            {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </GlassButton>
-          <Link href={PAGE_PATHS.profile} aria-label={t('nav_profile')} className="hidden rounded-full sm:block">
-            {role === 'guest' ? <UserRound className="size-9 rounded-full border border-line p-1.5" /> : <Avatar i={avatar} size={36} />}
-          </Link>
+          <PrefToggles />
+          {signedIn && (
+            <Link href={PAGE_PATHS.profile} aria-label={t('nav_profile')} className="hidden rounded-full sm:block">
+              <Avatar i={avatar} size={36} />
+            </Link>
+          )}
         </div>
       </div>
-      <nav aria-label="Main" className="mx-auto hidden max-w-6xl gap-1.5 overflow-x-auto px-4 pb-2.5 md:flex">
-        <TopNav />
-      </nav>
+      {signedIn && (
+        <nav aria-label="Main" className="mx-auto hidden max-w-6xl gap-1.5 overflow-x-auto px-4 pb-2.5 md:flex">
+          <TopNav />
+        </nav>
+      )}
     </header>
   )
 }
@@ -121,7 +134,7 @@ function TopNav() {
   )
 }
 
-export function Dock() {
+function Dock() {
   const pathname = usePathname()
   const { t } = useSettings()
   const { isStaff } = useAuth()
@@ -159,85 +172,6 @@ export function Dock() {
   )
 }
 
-export function LoginModal() {
-  const { t } = useSettings()
-  const { loginOpen, setLoginOpen, loginWithPassword, registerAccount, demoMode, loginAs } = useAuth()
-  const [mode, setMode] = useState<'login' | 'register'>('login')
-  const [identifier, setIdentifier] = useState('')
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [bday, setBday] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (busy) return
-    setBusy(true)
-    if (mode === 'login') {
-      await loginWithPassword(identifier, password)
-    } else {
-      await registerAccount({ name, email, password, bday })
-    }
-    setBusy(false)
-  }
-
-  return (
-    <Modal open={loginOpen} onClose={() => setLoginOpen(false)} title={t('login_title')}>
-      <p className="mb-4 text-sm text-muted">{t('login_desc')}</p>
-      <div className="mb-4">
-        <Pills value={mode} onChange={setMode} tint="cobalt" items={[{ k: 'login', label: t('login_tab') }, { k: 'register', label: t('register_tab') }]} />
-      </div>
-      <form onSubmit={submit} className="space-y-1">
-        {mode === 'login' ? (
-          <Field label={t('email_or_name')}>
-            <input className={inputCls} value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="erick@remda.local" required />
-          </Field>
-        ) : (
-          <>
-            <Field label={t('display_name')}>
-              <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} />
-            </Field>
-            <Field label={t('email')}>
-              <input type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} required />
-            </Field>
-            <Field label={t('bday')}>
-              <input className={inputCls} value={bday} onChange={(e) => setBday(e.target.value)} placeholder="12-14" maxLength={5} />
-            </Field>
-          </>
-        )}
-        <Field label={t('password')}>
-          <input type="password" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
-        </Field>
-        <GlassButton type="submit" size="lg" tint="tangerine" className="mt-2 w-full" disabled={busy}>
-          <LogIn className="size-4" />{mode === 'login' ? t('sign_in') : t('sign_up')}
-        </GlassButton>
-      </form>
-      {demoMode && mode === 'login' && (
-        <div className="mt-4 border-t border-line pt-4">
-          <p className="mb-2 text-xs font-medium text-muted">{t('demo_accounts')}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <GlassButton size="sm" variant="soft" tint="amber" onClick={() => loginAs('newcomer')}>{t('role_newcomer')}</GlassButton>
-            <GlassButton size="sm" variant="soft" tint="mint" onClick={() => loginAs('member')}>{t('role_member')}</GlassButton>
-            <GlassButton size="sm" variant="soft" tint="cobalt" onClick={() => { setIdentifier('kevin@remda.local'); setPassword('remda123') }}>{t('role_team')}</GlassButton>
-            <GlassButton size="sm" variant="soft" tint="tangerine" onClick={() => { setIdentifier('kak.yosia@remda.local'); setPassword('remda123') }}>{t('role_admin')}</GlassButton>
-          </div>
-        </div>
-      )}
-    </Modal>
-  )
-}
-
-export function Toast() {
-  const toast = useToast()
-  if (!toast) return null
-  return (
-    <div role="status" className="pop fixed inset-x-0 bottom-28 z-[70] mx-auto w-fit max-w-[90vw] rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-canvas shadow-xl md:bottom-8">
-      {toast}
-    </div>
-  )
-}
-
 function PageSkeleton() {
   return (
     <div className="animate-pulse" aria-busy="true" aria-live="polite">
@@ -266,22 +200,79 @@ function LoadError() {
   )
 }
 
-function Main({ children }: { children: ReactNode }) {
-  const { ready, loadError } = useAuth()
+/**
+ * Client-side safety net behind proxy.ts: the cookie can look valid (signature + expiry) while the account no
+ * longer exists, in which case bootstrap returns a guest → send the visitor to /login.
+ */
+function SignedInGate({ children }: { children: ReactNode }) {
+  const { ready, loadError, role } = useAuth()
+  const guest = ready && !loadError && role === 'guest'
+  useEffect(() => {
+    if (guest) window.location.replace(loginHref(`${window.location.pathname}${window.location.search}`))
+  }, [guest])
+  if (!ready || guest) return <PageSkeleton />
+  if (loadError) return <LoadError />
+  return <>{children}</>
+}
+
+export function AppChrome({ children }: { children: ReactNode }) {
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-32 pt-6 md:pb-16 md:pt-8">
-      {!ready ? <PageSkeleton /> : loadError ? <LoadError /> : children}
-    </main>
+    <>
+      <Header />
+      <main className="mx-auto max-w-6xl px-4 pb-32 pt-6 md:pb-16 md:pt-8">
+        <SignedInGate>{children}</SignedInGate>
+      </main>
+      <Dock />
+    </>
   )
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+/* ---------------- Public (signed-out) chrome ---------------- */
+
+export function PublicChrome({ children }: { children: ReactNode }) {
+  const { t } = useSettings()
+  const pathname = usePathname()
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-40 border-b border-line bg-canvas/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+          <Link href="/welcome" aria-label="Remda"><Logo alwaysShowName /></Link>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {pathname !== '/login' && (
+              <GlassNavLink href="/login" size="sm" tint="tangerine" className="max-sm:!px-3">{t('sign_in')}</GlassNavLink>
+            )}
+            <PrefToggles />
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 md:py-12">{children}</main>
+      <footer className="border-t border-line">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-sm text-muted">
+          <span>© {new Date().getFullYear()} Remaja Daniel · {t('service_place')}</span>
+          <span>{t('vision_verse').split(' — ')[0]}</span>
+        </div>
+      </footer>
+    </div>
+  )
+}
+
+/* ---------------- Shared ---------------- */
+
+function Toast() {
+  const toast = useToast()
+  if (!toast) return null
+  return (
+    <div role="status" className="pop fixed inset-x-0 bottom-28 z-[70] mx-auto w-fit max-w-[90vw] rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-canvas shadow-xl md:bottom-8">
+      {toast}
+    </div>
+  )
+}
+
+/** Root-level providers (store, settings, toast) for both the public site and the app. */
+export function Providers({ children }: { children: ReactNode }) {
   return (
     <StoreProvider>
-      <Header />
-      <Main>{children}</Main>
-      <Dock />
-      <LoginModal />
+      {children}
       <Toast />
     </StoreProvider>
   )

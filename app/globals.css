@@ -84,8 +84,9 @@ h4 {
   background: linear-gradient(to bottom, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
   pointer-events: none;
 }
+/* 80% tint + black keeps white labels >= 4.5:1 on tangerine (88% was 3.9:1). */
 .glass-solid {
-  background: color-mix(in oklab, var(--tint) 88%, black 12%);
+  background: color-mix(in oklab, var(--tint) 80%, black 20%);
   color: #fff;
 }
 .glass-solid.dark-text {
@@ -110,6 +111,35 @@ h4 {
 .glass:disabled {
   opacity: 0.5;
   pointer-events: none;
+}
+/* Flat: calm solid button for forms and dense task UI (auth, settings). Same tint and radius as the
+   glass family, but no gloss highlight, no glow and no bounce. */
+.glass.glass-flat {
+  background: color-mix(in oklab, var(--tint) 80%, black 20%);
+  color: #fff;
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 6px 14px -10px color-mix(in oklab, var(--tint) 80%, black 20%);
+  transition:
+    background 0.15s ease,
+    transform 0.1s ease;
+}
+.glass.glass-flat::before {
+  display: none;
+}
+.glass.glass-flat:hover {
+  transform: none;
+  background: color-mix(in oklab, var(--tint) 72%, black 28%);
+}
+.glass.glass-flat:active {
+  transform: translateY(1px);
+}
+.glass.glass-flat.dark-text {
+  background: var(--tint);
+  color: #18181b;
 }
 .dock {
   backdrop-filter: blur(22px) saturate(190%);

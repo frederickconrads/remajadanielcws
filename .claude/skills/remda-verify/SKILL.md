@@ -1,6 +1,6 @@
 ---
 name: remda-verify
-description: Verify a change in the Remda app before calling it done — typecheck, i18n key parity, production build, and an API/page smoke test against a throwaway SQLite DB. Use after any code change in this repo.
+description: Verify a change in the Remda app before calling it done — typecheck, i18n key parity, unit tests and the API test suite (real server + remda_test database). Use after any code change in this repo.
 ---
 
 # Verifying a Remda change
@@ -18,22 +18,21 @@ console.log('only id',Object.keys(D.id).filter(k=>!(k in D.en)),'only en',Object
 ```
 All three lists must be empty.
 
-## 2. Build
+## 2. Automated tests
 ```bash
-pnpm build
+pnpm test:unit   # pure logic, ~2 s
+pnpm test:api    # next build + tests/api against `next start` on :3100 and the remda_test database
 ```
+`test:api` refuses a database whose name doesn't end in `_test`, re-seeds before every test file, starts and
+stops its own server, and fails fast if port 3100 is already taken (never test a stale server). Add or extend
+tests for what you changed: unit tests in `tests/unit`, endpoint behaviour in `tests/api` using the `Session`
+helper in `tests/api/client.ts` (keeps cookies, doesn't follow redirects, own X-Forwarded-For per session).
 
-## 3. Smoke test on a throwaway DB
-Only one `next dev` may run per project; the user often has one on :3000 with their own data — don't kill it and
-don't test writes against `data/remda.db`. Use the production server on another port instead (after `pnpm build`):
-```bash
-REMDA_DB_PATH=<scratch>/test.db SESSION_SECRET=<32+ chars> ENABLE_DEMO_MODE=true npx next start -p 3100   # background
-```
-Then with curl and a cookie jar in the scratch dir:
-- `GET /api/bootstrap` (guest), `POST /api/auth/login {"identifier":"erick@remda.local","password":"remda123"}`
-- exercise the changed endpoint(s): happy path + one invalid input + one unauthorized role
-- `GET` each page route touched → 200
-Stop the server afterwards.
+If a test passes suspiciously easily, break the code on purpose once and confirm the test fails.
+
+## 3. Ad-hoc checks
+For anything not covered by tests (e.g. a page's look), the dev server on :3000 is usually the user's — use it
+read-only, or start your own `next start` on another port against `remda_test`; stop it by PID afterwards.
 
 ## 4. UI
 If UI changed, check light + dark, 360 px mobile (dock) and desktop (top nav), guest vs logged-in vs staff.

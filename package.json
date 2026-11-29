@@ -4,22 +4,35 @@
   "private": true,
   "packageManager": "pnpm@12.3.4",
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=22"
   },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:api": "next build && vitest run --project api",
+    "test:watch": "vitest --project unit",
+    "db:create": "dotenv -e .env.local -- tsx scripts/db-create.ts",
+    "db:generate": "dotenv -e .env.local -- drizzle-kit generate",
+    "db:migrate": "dotenv -e .env.local -- drizzle-kit migrate",
+    "db:seed": "dotenv -e .env.local -- tsx scripts/db-seed.ts",
+    "db:reset": "dotenv -e .env.local -- tsx scripts/db-seed.ts --reset",
+    "db:studio": "dotenv -e .env.local -- drizzle-kit studio"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
     "@vercel/analytics": "1.6.1",
+    "@vercel/functions": "^3.11.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.16.0",
     "next": "16.4.6",
+    "pg": "^8.23.1",
     "qrcode.react": "^4.2.0",
     "react": "^19",
     "react-dom": "^19",
@@ -30,10 +43,15 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^24",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "dotenv-cli": "^11.1.0",
+    "drizzle-kit": "^0.31.11",
     "postcss": "^8.5",
     "tailwindcss": "^4.3.3",
-    "typescript": "5.7.3"
+    "tsx": "^4.23.15",
+    "typescript": "5.7.3",
+    "vitest": "^5.1.2"
   }
 }

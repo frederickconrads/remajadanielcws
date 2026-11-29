@@ -6,5 +6,5 @@ export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const me = await getSessionMember()
-  return jsonOk(getBootstrapPayload(me))
+  return jsonOk(await getBootstrapPayload(me))
 }

@@ -1,15 +1,16 @@
 'use client'
 import { useState } from 'react'
-import { CheckCircle2, Flag, HandHeart, MessageCircle, PenLine, Plus, ShieldAlert, Trash2 } from 'lucide-react'
+import { CheckCircle2, Flag, Globe, HandHeart, MessageCircle, PenLine, Plus, ShieldAlert, Trash2, UsersRound } from 'lucide-react'
 import { PRAYER_CATS, type Prayer } from '@/lib/data'
 import { timeAgo } from '@/lib/format'
 import { useAuth, useCommunity, useSettings } from '@/lib/store'
 import { Avatar, Card, ConfirmDialog, Field, GlassButton, Modal, PageTitle, Pills, RoleBadge, inputCls } from '../ui-kit'
 
-function PrayerCard({ p }: { p: Prayer }) {
+export function PrayerCard({ p }: { p: Prayer }) {
   const { t, lang } = useSettings()
   const { meId, members, roleOf, isStaff, name, avatar } = useAuth()
-  const { togglePray, addPrayerComment, addPrayerUpdate, reportPrayer, deletePrayer } = useCommunity()
+  const { togglePray, addPrayerComment, addPrayerUpdate, reportPrayer, deletePrayer, groups } = useCommunity()
+  const groupName = p.groupId !== null ? groups.find((g) => g.id === p.groupId)?.name ?? t('nav_group') : null
   const [open, setOpen] = useState(false)
   const [comment, setComment] = useState('')
   const [upd, setUpd] = useState<string | null>(null)
@@ -36,7 +37,14 @@ function PrayerCard({ p }: { p: Prayer }) {
             <p className="text-xs text-muted"><time dateTime={p.createdAt} title={new Date(p.createdAt).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US')}>{timeAgo(p.createdAt, lang, t('just_now'))}</time> · {t('cat_' + p.cat)}</p>
           </div>
         </div>
-        {p.answered && <span className="flex items-center gap-1 rounded-full bg-mint/20 px-2.5 py-1 text-xs font-semibold"><CheckCircle2 className="size-3.5 text-mint" />{t('answered')}</span>}
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          {p.answered && <span className="flex items-center gap-1 rounded-full bg-mint/20 px-2.5 py-1 text-xs font-semibold"><CheckCircle2 className="size-3.5 text-mint" />{t('answered')}</span>}
+          {groupName && (
+            <span className="flex items-center gap-1 rounded-full bg-cobalt/15 px-2.5 py-1 text-xs font-semibold" title={t('group_prayer_privacy')}>
+              <UsersRound className="size-3.5 text-cobalt" />{groupName}
+            </span>
+          )}
+        </div>
       </div>
       <p className="mt-3 leading-relaxed text-pretty">{p.text}</p>
 
@@ -108,17 +116,19 @@ function PrayerCard({ p }: { p: Prayer }) {
 export function PrayerPage() {
   const { t } = useSettings()
   const { requireLogin } = useAuth()
-  const { prayers, addPrayer } = useCommunity()
+  const { prayers, addPrayer, groups, myGroupId } = useCommunity()
+  const myGroup = groups.find((g) => g.id === myGroupId) ?? null
   const [cat, setCat] = useState<string>('all')
   const [form, setForm] = useState(false)
   const [text, setText] = useState('')
   const [fcat, setFcat] = useState<Prayer['cat']>('personal')
   const [anon, setAnon] = useState(false)
+  const [scope, setScope] = useState<'all' | 'group'>('all')
   const list = prayers.filter((p) => cat === 'all' || p.cat === cat)
   const submit = async () => {
     if (!text.trim()) return
-    if (await addPrayer({ text: text.trim(), cat: fcat, anon })) {
-      setText(''); setAnon(false); setForm(false)
+    if (await addPrayer({ text: text.trim(), cat: fcat, anon, scope: myGroup ? scope : 'all' })) {
+      setText(''); setAnon(false); setScope('all'); setForm(false)
     }
   }
   return (
@@ -140,6 +150,22 @@ export function PrayerPage() {
             {PRAYER_CATS.map((c) => <option key={c} value={c}>{t('cat_' + c)}</option>)}
           </select>
         </Field>
+        {myGroup && (
+          <fieldset className="mb-4">
+            <legend className="mb-1.5 text-sm font-medium text-muted">{t('share_to')}</legend>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup">
+              {([['all', Globe, t('scope_all')], ['group', UsersRound, myGroup.name]] as const).map(([k, Icon, label]) => (
+                <button
+                  key={k} type="button" role="radio" aria-checked={scope === k} onClick={() => setScope(k)}
+                  className={`flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${scope === k ? 'border-tangerine bg-tangerine/10' : 'border-line bg-canvas hover:border-ink/30'}`}
+                >
+                  <Icon className={`size-4 shrink-0 ${scope === k ? 'text-tangerine' : 'text-muted'}`} /><span className="truncate">{label}</span>
+                </button>
+              ))}
+            </div>
+            {scope === 'group' && <p className="mt-2 text-xs text-muted">{t('group_prayer_privacy')}</p>}
+          </fieldset>
+        )}
         <button type="button" role="switch" aria-checked={anon} onClick={() => setAnon(!anon)} className="mb-4 flex w-full items-center justify-between rounded-2xl border border-line bg-canvas px-4 py-3 text-left">
           <span><span className="block font-semibold">{t('anon_toggle')}</span><span className="text-sm text-muted">{t('anon_desc')}</span></span>
           <span className={`flex h-7 w-12 items-center rounded-full p-1 transition ${anon ? 'bg-mint' : 'bg-stone-400/50'}`}>

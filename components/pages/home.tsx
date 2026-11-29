@@ -2,29 +2,25 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Bookmark, CalendarDays, Check, ChevronRight, Copy, MapPin, Music, QrCode } from 'lucide-react'
+import type { EventT } from '@/lib/data'
+import { eventStatus, formatEventDate, formatEventTime, nextSundayServiceMs } from '@/lib/format'
+import { useNow } from '@/lib/hooks'
 import { useAuth, useCommunity, useSay, useSettings } from '@/lib/store'
 import { Card, GlassButton, GlassNavLink, RoleBadge } from '../ui-kit'
 
-function nextSunday() {
-  const now = new Date()
-  // Sunday 09:30 WIB = Sunday 02:30 UTC
-  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 2, 30, 0))
-  d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7))
-  if (d.getTime() <= now.getTime()) d.setUTCDate(d.getUTCDate() + 7)
-  return d.getTime()
+/** What the home countdown points at: the soonest of (next event start, next weekly Sunday service). */
+function nextUp(events: EventT[], now: number): { kind: 'event'; event: EventT; at: number } | { kind: 'service'; at: number } {
+  const sunday = nextSundayServiceMs(now)
+  const next = events
+    .filter((e) => Date.parse(e.startsAt) > now)
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0]
+  if (next && Date.parse(next.startsAt) <= sunday) return { kind: 'event', event: next, at: Date.parse(next.startsAt) }
+  return { kind: 'service', at: sunday }
 }
 
-function Countdown() {
+function Countdown({ target, now }: { target: number; now: number }) {
   const { t } = useSettings()
-  const [left, setLeft] = useState<number | null>(null)
-  useEffect(() => {
-    const target = nextSunday()
-    const tick = () => setLeft(Math.max(0, target - Date.now()))
-    tick()
-    const i = setInterval(tick, 1000)
-    return () => clearInterval(i)
-  }, [])
-  const s = left === null ? 0 : Math.floor(left / 1000)
+  const s = Math.max(0, Math.floor((target - now) / 1000))
   const parts = [
     [Math.floor(s / 86400), t('days')],
     [Math.floor((s % 86400) / 3600), t('hours')],
@@ -48,6 +44,8 @@ export function HomePage() {
   const { role, name, checkedIn, streak } = useAuth()
   const { VERSES, bookmarks, toggleBookmark, EVENTS, songs } = useCommunity()
   const say = useSay()
+  const now = useNow(1000)
+  const target = nextUp(EVENTS, now)
   const [copied, setCopied] = useState(false)
   const [vi, setVi] = useState(0)
   useEffect(() => {
@@ -59,7 +57,10 @@ export function HomePage() {
     try { await navigator.clipboard.writeText(`"${text}" — ${v.ref}`) } catch { /* clipboard may be blocked in iframes */ }
     setCopied(true); say(t('copied')); setTimeout(() => setCopied(false), 2000)
   }
-  const up = EVENTS.filter((e) => e.upcoming).slice(0, 2)
+  const up = EVENTS
+    .filter((e) => eventStatus(e, now) !== 'past')
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+    .slice(0, 2)
   const song = songs[0]
   return (
     <div className="rise grid gap-5 md:grid-cols-12">
@@ -72,10 +73,17 @@ export function HomePage() {
       </section>
 
       <Card className="md:col-span-7">
-        <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-muted"><CalendarDays className="size-4" />{t('next_service')}</div>
-        <h2 className="mb-4 text-2xl md:text-3xl">{t('sunday_service')}</h2>
-        <Countdown />
-        <p className="mt-3 flex items-center gap-1.5 text-sm text-muted"><MapPin className="size-4" />{t('service_place')}</p>
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-muted"><CalendarDays className="size-4" />{target.kind === 'event' ? t('next_event') : t('next_service')}</div>
+        {target.kind === 'event' ? (
+          <Link href={`/events/${target.event.id}`} className="mb-4 block hover:text-tangerine">
+            <h2 className="text-2xl text-balance md:text-3xl">{target.event.title}</h2>
+            <p className="mt-1 text-sm text-muted">{formatEventDate(target.event, lang)} · {formatEventTime(target.event.startsAt, lang)}</p>
+          </Link>
+        ) : (
+          <h2 className="mb-4 text-2xl md:text-3xl">{t('sunday_service')}</h2>
+        )}
+        <Countdown target={target.at} now={now} />
+        <p className="mt-3 flex items-center gap-1.5 text-sm text-muted"><MapPin className="size-4" />{target.kind === 'event' ? target.event.place : t('service_place')}</p>
       </Card>
 
       <Card className="md:col-span-5">
@@ -103,13 +111,13 @@ export function HomePage() {
 
       <section className={song ? 'md:col-span-7' : 'md:col-span-12'}>
         <h2 className="mb-3 text-xl">{t('upcoming')}</h2>
-        {up.length === 0 && <p className="text-muted">{t('no_results')}</p>}
+        {up.length === 0 && <p className="text-muted">{t('no_upcoming')}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           {up.map((e) => (
             <Link key={e.id} href={`/events/${e.id}`} className="rounded-3xl border border-line bg-surface p-5 text-left transition hover:-translate-y-0.5 hover:border-tangerine">
-              <p className="text-sm font-semibold text-tangerine">{e.date}</p>
+              <p className="text-sm font-semibold text-tangerine"><time dateTime={e.startsAt}>{formatEventDate(e, lang)}</time></p>
               <h3 className="mt-1 text-lg text-balance">{e.title}</h3>
-              <p className="mt-2 text-sm text-muted">{e.time} · {e.place}</p>
+              <p className="mt-2 text-sm text-muted">{formatEventTime(e.startsAt, lang)} · {e.place}</p>
             </Link>
           ))}
         </div>

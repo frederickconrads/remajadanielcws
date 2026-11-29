@@ -29,3 +29,5 @@ next-env.d.ts
 
 # local sqlite database
 /data/
+# design tool screenshots
+/.impeccable/shots/

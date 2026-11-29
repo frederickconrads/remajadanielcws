@@ -4,5 +4,5 @@ import { getBootstrapPayload } from '@/lib/server/queries'
 
 export async function POST() {
   await clearSessionCookie()
-  return jsonOk(getBootstrapPayload(null))
+  return jsonOk(await getBootstrapPayload(null))
 }
